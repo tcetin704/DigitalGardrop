@@ -1,10 +1,12 @@
-
 using DigitalGardrop.Web.Models;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace DigitalGardrop.Web.Data
 {
-    public class ApplicationDbContext : DbContext
+    public class ApplicationDbContext
+        : IdentityDbContext<AppUser, IdentityRole<int>, int>
     {
         public ApplicationDbContext(
             DbContextOptions<ApplicationDbContext> options)
@@ -18,39 +20,40 @@ namespace DigitalGardrop.Web.Data
         public DbSet<ClothingCategory> Categories
             => Set<ClothingCategory>();
 
-        public DbSet<AppUser> Users
-            => Set<AppUser>();
-
         protected override void OnModelCreating(
             ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
 
-            // Kategori adlari benzersiz olacak.
+            // Mevcut Users tablosunu koru.
+            modelBuilder.Entity<AppUser>()
+                .ToTable("Users");
+
+            // Benzersiz kategori isimleri.
             modelBuilder.Entity<ClothingCategory>()
                 .HasIndex(c => c.Name)
                 .IsUnique();
 
-            // E-posta adresleri benzersiz olacak.
+            // Benzersiz e-posta adresleri.
             modelBuilder.Entity<AppUser>()
                 .HasIndex(u => u.Email)
                 .IsUnique();
 
-            // Kategori - Kiyafet: 1-N
+            // Kategori - Kıyafet ilişkisi (1:N)
             modelBuilder.Entity<ClothingItem>()
                 .HasOne(k => k.CategoryEntity)
                 .WithMany(c => c.ClothingItems)
                 .HasForeignKey(k => k.CategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // Kullanici - Kiyafet: 1-N
+            // Kullanıcı - Kıyafet ilişkisi (1:N)
             modelBuilder.Entity<ClothingItem>()
                 .HasOne(k => k.Owner)
                 .WithMany(u => u.ClothingItems)
                 .HasForeignKey(k => k.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // Baslangic kategorileri
+            // Başlangıç kategorileri
             modelBuilder.Entity<ClothingCategory>().HasData(
                 new ClothingCategory
                 {
@@ -79,7 +82,7 @@ namespace DigitalGardrop.Web.Data
                 }
             );
 
-            // Baslangic kiyafetleri
+            // Başlangıç kıyafetleri
             modelBuilder.Entity<ClothingItem>().HasData(
                 new ClothingItem
                 {

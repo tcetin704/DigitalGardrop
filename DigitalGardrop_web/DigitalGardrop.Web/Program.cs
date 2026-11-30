@@ -1,6 +1,7 @@
-
 using DigitalGardrop.Web.Data;
-using Microsoft.AspNetCore.Authentication.Cookies;
+using DigitalGardrop.Web.Models;
+using DigitalGardrop.Web.Services;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -12,32 +13,7 @@ builder.Services.AddControllersWithViews();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// COOKIE AUTHENTICATION
-builder.Services
-    .AddAuthentication(
-        CookieAuthenticationDefaults.AuthenticationScheme
-    )
-    .AddCookie(options =>
-    {
-        options.LoginPath = "/Account/Login";
-        options.AccessDeniedPath = "/Account/AccessDenied";
-
-        options.Cookie.Name = "DigitalGardrop.Auth";
-        options.Cookie.HttpOnly = true;
-        options.Cookie.SameSite = SameSiteMode.Lax;
-        options.Cookie.SecurePolicy =
-            CookieSecurePolicy.SameAsRequest;
-
-        options.ExpireTimeSpan = TimeSpan.FromMinutes(60);
-        options.SlidingExpiration = true;
-    });
-
-// YETKILENDIRME
-builder.Services.AddAuthorization();
-
 // VERITABANI SECIMI
-// Mac: SQLite
-// Windows: SQL Server
 var databaseProvider =
     builder.Configuration["Database:Provider"] ?? "SqlServer";
 
@@ -48,10 +24,13 @@ bool useSqlite = databaseProvider.Equals(
 
 if (useSqlite)
 {
-    var databasePath = Path.Combine(
-        builder.Environment.ContentRootPath,
-        "digitalgardrop_mac.db"
-    );
+    // SQLITE DOSYA YOLU
+    var databasePath =
+        builder.Configuration["Database:SqlitePath"]
+        ?? Path.Combine(
+            builder.Environment.ContentRootPath,
+            "digitalgardrop_mac.db"
+        );
 
     builder.Services.AddDbContext<ApplicationDbContext>(
         options => options.UseSqlite(
@@ -61,6 +40,7 @@ if (useSqlite)
 }
 else
 {
+    // SQL SERVER BAGLANTISI
     var connectionString =
         builder.Configuration.GetConnectionString(
             "DefaultConnection"
@@ -74,9 +54,87 @@ else
     );
 }
 
+// ASP.NET CORE IDENTITY
+builder.Services
+    .AddIdentity<AppUser, IdentityRole<int>>(options =>
+    {
+        // PAROLA GUVENLIGI
+        options.Password.RequiredLength = 8;
+        options.Password.RequireDigit = true;
+        options.Password.RequireLowercase = true;
+        options.Password.RequireUppercase = true;
+        options.Password.RequireNonAlphanumeric = false;
+
+        // KULLANICI AYARLARI
+        options.User.RequireUniqueEmail = true;
+        options.User.AllowedUserNameCharacters = string.Empty;
+
+        // HESAP KILITLEME
+        options.Lockout.AllowedForNewUsers = true;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan =
+            TimeSpan.FromMinutes(5);
+
+        // E-POSTA ONAYI
+        options.SignIn.RequireConfirmedEmail = false;
+    })
+    .AddEntityFrameworkStores<ApplicationDbContext>()
+    .AddClaimsPrincipalFactory<AppUserClaimsPrincipalFactory>()
+    .AddDefaultTokenProviders();
+
+// IDENTITY COOKIE AYARLARI
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/Account/Login";
+    options.AccessDeniedPath = "/Account/AccessDenied";
+
+    options.Cookie.Name = "DigitalGardrop.Identity";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+
+    options.Cookie.SecurePolicy =
+        CookieSecurePolicy.SameAsRequest;
+
+    options.ExpireTimeSpan = TimeSpan.FromMinutes(60);
+    options.SlidingExpiration = true;
+
+    // MOBIL API: GIRIS YAPILMAMISSA 401
+    options.Events.OnRedirectToLogin = context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.StatusCode = 401;
+        }
+        else
+        {
+            context.Response.Redirect(context.RedirectUri);
+        }
+
+        return Task.CompletedTask;
+    };
+
+    // MOBIL API: YETKI YOKSA 403
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.StatusCode = 403;
+        }
+        else
+        {
+            context.Response.Redirect(context.RedirectUri);
+        }
+
+        return Task.CompletedTask;
+    };
+});
+
+// YETKILENDIRME
+builder.Services.AddAuthorization();
+
 var app = builder.Build();
 
-// YEREL SQLITE VERITABANINI OLUSTUR
+// SQLITE GELISTIRME VERITABANI
 if (useSqlite && app.Environment.IsDevelopment())
 {
     using var scope = app.Services.CreateScope();
@@ -84,7 +142,30 @@ if (useSqlite && app.Environment.IsDevelopment())
     var db = scope.ServiceProvider
         .GetRequiredService<ApplicationDbContext>();
 
+    // YENI SQLITE VERITABANINI OLUSTUR
     db.Database.EnsureCreated();
+    SqliteIdentityUpgrade.Apply(db);
+
+    // IDENTITY ROLLERINI OLUSTUR
+    var roleManager = scope.ServiceProvider
+        .GetRequiredService<RoleManager<IdentityRole<int>>>();
+
+    foreach (var role in new[] { "User", "Admin" })
+    {
+        if (!await roleManager.RoleExistsAsync(role))
+        {
+            var result = await roleManager.CreateAsync(
+                new IdentityRole<int>(role)
+            );
+
+            if (!result.Succeeded)
+            {
+                throw new InvalidOperationException(
+                    $"Identity rolu olusturulamadi: {role}"
+                );
+            }
+        }
+    }
 }
 
 // HATA YONETIMI
@@ -94,24 +175,29 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-// SWAGGER YALNIZCA GELISTIRME ORTAMINDA
+// SWAGGER
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
 }
 
+// HTTPS
 app.UseHttpsRedirection();
 
-// Calisma zamaninda yuklenen /uploads fotograflarini da sun.
+// STATIK DOSYALAR VE YUKLENEN FOTOGRAFLAR
 app.UseStaticFiles();
 
+// ROUTING
 app.UseRouting();
 
-// KIMLIK DOGRULAMA VE YETKILENDIRME
+// IDENTITY KIMLIK DOGRULAMA
 app.UseAuthentication();
+
+// ROL TABANLI YETKILENDIRME
 app.UseAuthorization();
 
+// STATIK DOSYA ENDPOINTLERI
 app.MapStaticAssets();
 
 // API ROUTING

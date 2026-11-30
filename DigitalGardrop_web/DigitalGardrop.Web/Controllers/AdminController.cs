@@ -17,23 +17,58 @@ public class AdminController : Controller
 
     public async Task<IActionResult> Index(int? userId)
     {
-        var users = await _db.Users
+        // KULLANICILARI GETIR
+        var userData = await _db.Users
             .AsNoTracking()
             .OrderBy(u => u.DisplayName)
-            .Select(u => new AdminUserRow(
+            .Select(u => new
+            {
                 u.Id,
                 u.DisplayName,
                 u.Email,
-                u.Role,
-                u.ClothingItems.Count
-            ))
+                ClothingCount = u.ClothingItems.Count
+            })
             .ToListAsync();
 
+        // IDENTITY ROLLERINI GETIR
+        var roleData = await (
+            from ur in _db.UserRoles.AsNoTracking()
+            join r in _db.Roles.AsNoTracking()
+                on ur.RoleId equals r.Id
+            select new
+            {
+                ur.UserId,
+                RoleName = r.Name
+            }
+        ).ToListAsync();
+
+        var rolesByUser = roleData.ToLookup(
+            r => r.UserId,
+            r => r.RoleName
+        );
+
+        // KULLANICILARI IDENTITY ROLLERIYLE BIRLESTIR
+        var users = userData.Select(u =>
+            new AdminUserRow(
+                u.Id,
+                u.DisplayName,
+                u.Email,
+                rolesByUser.Contains(u.Id)
+                    ? string.Join(", ", rolesByUser[u.Id])
+                    : "Rol atanmamış",
+                u.ClothingCount
+            )
+        ).ToList();
+
+        // KIYAFETLERI GETIR
         var query = _db.ClothingItems.AsNoTracking();
 
+        // KULLANICIYA GORE FILTRELE
         if (userId.HasValue)
         {
-            query = query.Where(k => k.UserId == userId.Value);
+            query = query.Where(
+                k => k.UserId == userId.Value
+            );
         }
 
         var clothes = await query
@@ -50,11 +85,14 @@ public class AdminController : Controller
             ))
             .ToListAsync();
 
+        // YONETICI PANELI ISTATISTIKLERI
         var model = new AdminDashboardViewModel
         {
             TotalUsers = users.Count,
-            TotalCategories = await _db.Categories.CountAsync(),
-            TotalClothes = await _db.ClothingItems.CountAsync(),
+            TotalCategories =
+                await _db.Categories.CountAsync(),
+            TotalClothes =
+                await _db.ClothingItems.CountAsync(),
             Users = users,
             Clothes = clothes,
             SelectedUserId = userId
@@ -63,11 +101,12 @@ public class AdminController : Controller
         return View(model);
     }
 
+    // ADMIN YETKILENDIRME TESTI
     [HttpGet]
     public IActionResult Test()
     {
         return Content(
-            "Admin yetkilendirme testi basarili."
+            "Admin yetkilendirme testi başarılı."
         );
     }
 }

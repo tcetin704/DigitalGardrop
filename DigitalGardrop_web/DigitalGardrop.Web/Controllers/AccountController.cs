@@ -1,27 +1,29 @@
-
-using System.Security.Claims;
 using DigitalGardrop.Web.Data;
 using DigitalGardrop.Web.Models;
 using DigitalGardrop.Web.ViewModels;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace DigitalGardrop.Web.Controllers
 {
     public class AccountController : Controller
     {
         private readonly ApplicationDbContext _context;
+        private readonly UserManager<AppUser> _userManager;
+        private readonly SignInManager<AppUser> _signInManager;
+        private readonly RoleManager<IdentityRole<int>> _roleManager;
 
-        private readonly PasswordHasher<AppUser> _passwordHasher =
-            new PasswordHasher<AppUser>();
-
-        public AccountController(ApplicationDbContext context)
+        public AccountController(
+            ApplicationDbContext context,
+            UserManager<AppUser> userManager,
+            SignInManager<AppUser> signInManager,
+            RoleManager<IdentityRole<int>> roleManager)
         {
             _context = context;
+            _userManager = userManager;
+            _signInManager = signInManager;
+            _roleManager = roleManager;
         }
 
         // KAYIT SAYFASI
@@ -40,16 +42,15 @@ namespace DigitalGardrop.Web.Controllers
             RegisterViewModel model)
         {
             if (!ModelState.IsValid)
-            {
                 return View(model);
-            }
 
-            string email = model.Email.Trim().ToLowerInvariant();
+            string email =
+                model.Email.Trim().ToLowerInvariant();
 
-            bool emailExists = await _context.Users
-                .AnyAsync(u => u.Email.ToLower() == email);
+            var existingUser =
+                await _userManager.FindByEmailAsync(email);
 
-            if (emailExists)
+            if (existingUser != null)
             {
                 ModelState.AddModelError(
                     nameof(model.Email),
@@ -59,20 +60,62 @@ namespace DigitalGardrop.Web.Controllers
                 return View(model);
             }
 
+            if (!await _roleManager.RoleExistsAsync("User"))
+            {
+                ModelState.AddModelError(
+                    "",
+                    "Kullanıcı rolü henüz yapılandırılmamış."
+                );
+
+                return View(model);
+            }
+
             var user = new AppUser
             {
                 DisplayName = model.DisplayName.Trim(),
                 Email = email,
+                UserName = email,
                 Role = "User"
             };
 
-            user.PasswordHash = _passwordHasher.HashPassword(
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync();
+
+            var result = await _userManager.CreateAsync(
                 user,
                 model.Password
             );
 
-            _context.Users.Add(user);
-            await _context.SaveChangesAsync();
+            if (!result.Succeeded)
+            {
+                foreach (var error in result.Errors)
+                {
+                    ModelState.AddModelError(
+                        "",
+                        error.Description
+                    );
+                }
+
+                return View(model);
+            }
+
+            var roleResult =
+                await _userManager.AddToRoleAsync(user, "User");
+
+            if (!roleResult.Succeeded)
+            {
+                foreach (var error in roleResult.Errors)
+                {
+                    ModelState.AddModelError(
+                        "",
+                        error.Description
+                    );
+                }
+
+                return View(model);
+            }
+
+            await transaction.CommitAsync();
 
             TempData["SuccessMessage"] =
                 "Kayıt başarılı! Artık giriş yapabilirsiniz.";
@@ -96,19 +139,15 @@ namespace DigitalGardrop.Web.Controllers
             LoginViewModel model)
         {
             if (!ModelState.IsValid)
-            {
                 return View(model);
-            }
 
-            string email = model.Email.Trim().ToLowerInvariant();
+            string email =
+                model.Email.Trim().ToLowerInvariant();
 
-            var user = await _context.Users
-                .FirstOrDefaultAsync(
-                    u => u.Email.ToLower() == email
-                );
+            var user =
+                await _userManager.FindByEmailAsync(email);
 
-            if (user == null ||
-                string.IsNullOrWhiteSpace(user.PasswordHash))
+            if (user == null)
             {
                 ModelState.AddModelError(
                     "",
@@ -118,77 +157,39 @@ namespace DigitalGardrop.Web.Controllers
                 return View(model);
             }
 
-            // Veritabanindaki hash ile sifreyi dogrula.
-            var result = _passwordHasher.VerifyHashedPassword(
-                user,
-                user.PasswordHash,
-                model.Password
-            );
-
-            if (result == PasswordVerificationResult.Failed)
-            {
-                ModelState.AddModelError(
-                    "",
-                    "E-posta veya şifre hatalı."
-                );
-
-                return View(model);
-            }
-
-            // Gerekirse eski hash formatini guncelle.
-            if (result ==
-                PasswordVerificationResult.SuccessRehashNeeded)
-            {
-                user.PasswordHash = _passwordHasher.HashPassword(
+            var result =
+                await _signInManager.PasswordSignInAsync(
                     user,
-                    model.Password
+                    model.Password,
+                    isPersistent: false,
+                    lockoutOnFailure: true
                 );
 
-                await _context.SaveChangesAsync();
+            if (result.Succeeded)
+            {
+                TempData["SuccessMessage"] =
+                    "Başarıyla giriş yaptınız.";
+
+                return RedirectToAction("Index", "Home");
             }
 
-            // Kullanici kimlik ve rol bilgileri.
-            var claims = new List<Claim>
+            if (result.IsLockedOut)
             {
-                new Claim(
-                    ClaimTypes.NameIdentifier,
-                    user.Id.ToString()
-                ),
-                new Claim(
-                    ClaimTypes.Name,
-                    user.DisplayName
-                ),
-                new Claim(
-                    ClaimTypes.Email,
-                    user.Email
-                ),
-                new Claim(
-                    ClaimTypes.Role,
-                    user.Role
-                )
-            };
+                ModelState.AddModelError(
+                    "",
+                    "Çok fazla hatalı giriş yaptınız. " +
+                    "5 dakika sonra tekrar deneyiniz."
+                );
 
-            var identity = new ClaimsIdentity(
-                claims,
-                CookieAuthenticationDefaults.AuthenticationScheme
+                return View(model);
+            }
+
+            ModelState.AddModelError(
+                "",
+                "E-posta veya şifre hatalı."
             );
 
-            var principal = new ClaimsPrincipal(identity);
-
-            // Guvenli oturum cookie'si olustur.
-            await HttpContext.SignInAsync(
-                CookieAuthenticationDefaults.AuthenticationScheme,
-                principal,
-                new AuthenticationProperties
-                {
-                    IsPersistent = false
-                }
-            );
-
-            TempData["SuccessMessage"] =
-                "Başarıyla giriş yaptınız.";
-
-            return RedirectToAction("Index", "Home");
+            return View(model);
         }
 
         // OTURUMU KAPAT
@@ -197,11 +198,20 @@ namespace DigitalGardrop.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Logout()
         {
-            await HttpContext.SignOutAsync(
-                CookieAuthenticationDefaults.AuthenticationScheme
-            );
+            await _signInManager.SignOutAsync();
 
             return RedirectToAction(nameof(Login));
+        }
+
+        // YETKISIZ ERISIM
+        [HttpGet]
+        [AllowAnonymous]
+        public IActionResult AccessDenied()
+        {
+            return StatusCode(
+                403,
+                "Bu sayfaya erişim yetkiniz bulunmamaktadır."
+            );
         }
     }
 }
