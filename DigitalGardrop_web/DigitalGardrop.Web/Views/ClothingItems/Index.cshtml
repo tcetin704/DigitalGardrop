@@ -35,7 +35,7 @@
         <div class="wardrobe-filter-heading">
             <div>
                 <h2 id="filterHeading">Kıyafetlerini filtrele</h2>
-                <p>Ad, kategori, mevsim veya renge göre arama yap.</p>
+                <p>Adına göre ara; kategori, mevsim, renk ve stile göre filtrele.</p>
             </div>
             @if (Model.HasActiveFilters || Model.Sort != "newest")
             {
@@ -79,6 +79,17 @@
                     }
                 </select>
             </div>
+            <div class="wardrobe-field">
+                <label for="wardrobeStyle">Stil</label>
+                <select id="wardrobeStyle" name="style" class="form-select">
+                    <option value="">Tüm stiller</option>
+                    @foreach (var style in Model.Styles)
+                    {
+                        <option value="@style" selected="@(Model.Style == style)">@style</option>
+                    }
+                </select>
+            </div>
+
             <div class="wardrobe-field">
                 <label for="wardrobeSort">Sıralama</label>
                 <select id="wardrobeSort" name="sort" class="form-select">
@@ -138,7 +149,7 @@
                             }
                             else
                             {
-                                <div class="wardrobe-item-no-photo" aria-label="Fotoğraf eklenmemiş">📷</div>
+                                <div class="wardrobe-item-no-photo" role="img" aria-label="Fotoğraf eklenmemiş">📷</div>
                             }
                             <span class="wardrobe-item-category">@item.Category</span>
                         </div>
@@ -150,9 +161,9 @@
                                 <span><span aria-hidden="true">✦</span> @item.Style</span>
                             </div>
                             <div class="wardrobe-item-actions">
-                                <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-outline-primary btn-sm">Detay</a>
-                                <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-outline-secondary btn-sm">Düzenle</a>
-                                <a asp-action="Delete" asp-route-id="@item.Id" class="btn btn-outline-danger btn-sm">Sil</a>
+                                <a asp-action="Details" asp-route-id="@item.Id" aria-label="@(item.Name + " detayını görüntüle")" class="btn btn-outline-primary btn-sm">Detay</a>
+                                <a asp-action="Edit" asp-route-id="@item.Id" aria-label="@(item.Name + " düzenle")" class="btn btn-outline-secondary btn-sm">Düzenle</a>
+                                <a asp-action="Delete" asp-route-id="@item.Id" aria-label="@(item.Name + " sil")" class="btn btn-outline-danger btn-sm">Sil</a>
                             </div>
                         </div>
                     </article>

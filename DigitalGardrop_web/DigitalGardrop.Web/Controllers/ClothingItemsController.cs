@@ -79,6 +79,7 @@ namespace DigitalGardrop.Web.Controllers
             [FromQuery] string? category,
             [FromQuery] string? season,
             [FromQuery] string? color,
+            [FromQuery] string? style,
             [FromQuery] string? sort)
         {
             int? userId = GetCurrentUserId();
@@ -89,7 +90,7 @@ namespace DigitalGardrop.Web.Controllers
             // Filtre secenekleri yalnizca kullanicinin gorme yetkisi olan veriden gelir.
             var accessible = AccessibleItems(userId.Value).AsNoTracking();
             var facets = await accessible
-                .Select(x => new { x.Category, x.Season, x.Color })
+                .Select(x => new { x.Category, x.Season, x.Color, x.Style })
                 .ToListAsync();
 
             var query = accessible;
@@ -98,6 +99,7 @@ namespace DigitalGardrop.Web.Controllers
             string cleanCategory = (category ?? "").Trim();
             string cleanSeason = (season ?? "").Trim();
             string cleanColor = (color ?? "").Trim();
+            string cleanStyle = (style ?? "").Trim();
             string cleanSort = sort switch
             {
                 "oldest" => "oldest",
@@ -123,6 +125,9 @@ namespace DigitalGardrop.Web.Controllers
             if (!string.IsNullOrWhiteSpace(cleanColor))
                 query = query.Where(x => x.Color == cleanColor);
 
+            if (!string.IsNullOrWhiteSpace(cleanStyle))
+                query = query.Where(x => x.Style == cleanStyle);
+
             query = cleanSort switch
             {
                 "oldest" => query.OrderBy(x => x.Id),
@@ -139,11 +144,16 @@ namespace DigitalGardrop.Web.Controllers
                 Category = cleanCategory,
                 Season = cleanSeason,
                 Color = cleanColor,
+                Style = cleanStyle,
                 Sort = cleanSort,
                 Categories = facets.Select(x => x.Category).Where(x => !string.IsNullOrWhiteSpace(x))
                     .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList(),
                 Seasons = facets.Select(x => x.Season).Where(x => !string.IsNullOrWhiteSpace(x))
                     .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList(),
+                Styles = facets.Select(x => x.Style)
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(x => x).ToList(),
                 Colors = facets.Select(x => x.Color).Where(x => !string.IsNullOrWhiteSpace(x))
                     .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList()
             };
