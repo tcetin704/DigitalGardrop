@@ -1,0 +1,120 @@
+@model DigitalGardrop.Web.Controllers.AdminDashboardViewModel
+
+@{
+    ViewData["Title"] = "Yönetici Paneli";
+}
+
+<div class="container mt-4">
+
+    <h1>Yönetici Paneli</h1>
+    <p class="text-muted">
+        DigitalGardrop sistem yönetimi
+    </p>
+
+    <div class="alert alert-success">
+        Yönetici yetkilendirmesi başarılı.
+    </div>
+
+    <div class="row mb-4">
+
+        <div class="col-md-4 mb-3">
+            <div class="card bg-primary text-white p-3">
+                <h5>Toplam Kullanıcı</h5>
+                <h2>@Model.TotalUsers</h2>
+            </div>
+        </div>
+
+        <div class="col-md-4 mb-3">
+            <div class="card bg-success text-white p-3">
+                <h5>Toplam Kıyafet</h5>
+                <h2>@Model.TotalClothes</h2>
+            </div>
+        </div>
+
+        <div class="col-md-4 mb-3">
+            <div class="card bg-dark text-white p-3">
+                <h5>Toplam Kategori</h5>
+                <h2>@Model.TotalCategories</h2>
+            </div>
+        </div>
+
+    </div>
+
+    <h3>Kullanıcı Yönetimi</h3>
+
+    <div class="table-responsive">
+        <table class="table table-striped table-bordered">
+
+            <thead class="table-dark">
+                <tr>
+                    <th>ID</th>
+                    <th>Kullanıcı</th>
+                    <th>E-posta</th>
+                    <th>Rol</th>
+                    <th>Kıyafet Sayısı</th>
+                    <th>İşlem</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                @foreach (var user in Model.Users)
+                {
+                    <tr>
+                        <td>@user.Id</td>
+                        <td>@user.DisplayName</td>
+                        <td>@user.Email</td>
+                        <td>@user.Role</td>
+                        <td>@user.ClothingCount</td>
+                        <td>
+                            <a asp-action="Index"
+                               asp-route-userId="@user.Id"
+                               class="btn btn-sm btn-primary">
+                                Kıyafetleri Gör
+                            </a>
+                        </td>
+                    </tr>
+                }
+
+            </tbody>
+
+        </table>
+    </div>
+
+    <h3 class="mt-5">Kıyafet Yönetimi</h3>
+
+    <a asp-action="Index"
+       class="btn btn-outline-secondary mb-3">
+        Tüm Kıyafetleri Göster
+    </a>
+
+    <div class="table-responsive">
+        <table class="table table-striped table-bordered">
+
+            <thead class="table-dark">
+                <tr>
+                    <th>ID</th>
+                    <th>Kıyafet</th>
+                    <th>Kategori</th>
+                    <th>Sahibi</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                @foreach (var item in Model.Clothes)
+                {
+                    <tr>
+                        <td>@item.Id</td>
+                        <td>@item.Name</td>
+                        <td>@item.Category</td>
+                        <td>@item.Owner</td>
+                    </tr>
+                }
+
+            </tbody>
+
+        </table>
+    </div>
+
+</div>

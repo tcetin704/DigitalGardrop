@@ -94,12 +94,20 @@
                                 </span>
                             </li>
 
-                            @if (User.IsInRole("Admin"))
+                           @if (User.IsInRole("Admin"))
                             {
                                 <li class="nav-item">
                                     <span class="badge bg-primary me-2">
                                         Yönetici
                                     </span>
+                                </li>
+
+                                <li class="nav-item">
+                                    <a class="btn btn-outline-primary me-2"
+                                    asp-controller="Admin"
+                                    asp-action="Index">
+                                        Yönetici Paneli
+                                    </a>
                                 </li>
                             }
 
