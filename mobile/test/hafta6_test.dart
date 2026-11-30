@@ -7,6 +7,7 @@ import 'package:digital_gardrop_mobile/logic/form_dogrulama.dart';
 import 'package:digital_gardrop_mobile/logic/gardirop_islemleri.dart';
 import 'package:digital_gardrop_mobile/models/clothing_item.dart';
 import 'package:digital_gardrop_mobile/models/hesap_bilgisi.dart';
+import 'package:digital_gardrop_mobile/services/api_ayarlari.dart';
 import 'package:digital_gardrop_mobile/services/api_client.dart';
 import 'package:digital_gardrop_mobile/services/api_exception.dart';
 import 'package:digital_gardrop_mobile/services/kiyafet_repository.dart';
@@ -171,7 +172,7 @@ void main() {
       expect(hesap.ad, 'Demo');
       expect(oturum.hesap, same(hesap));
 
-      oturum.cikisYap();
+      await oturum.cikisYap();
       expect(oturum.hesap, isNull);
       expect(oturum.girisYapildi, isFalse);
     });
@@ -307,5 +308,45 @@ void main() {
 
     expect(sayilar.keys.toList(), ['Kış', 'Bahar', 'Yaz']);
     expect(sayilar['Kış'], 2);
+  });
+
+  group('HTTPS zorunluluğu (ApiAyarlari.adresiDogrula)', () {
+    test('yayın sürümünde https adresi kabul edilir', () {
+      expect(
+        ApiAyarlari.adresiDogrula(
+          'https://api.dijitalgardirop.com',
+          yayinSurumu: true,
+        ),
+        'https://api.dijitalgardirop.com',
+      );
+    });
+
+    test('yayın sürümünde http adresi reddedilir', () {
+      expect(
+        () => ApiAyarlari.adresiDogrula(
+          'http://192.168.1.20:5038',
+          yayinSurumu: true,
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('geliştirmede yerel http adresine izin verilir', () {
+      expect(
+        ApiAyarlari.adresiDogrula('http://10.0.2.2:5038', yayinSurumu: false),
+        'http://10.0.2.2:5038',
+      );
+    });
+
+    test('şemasız veya bozuk adres reddedilir', () {
+      expect(
+        () => ApiAyarlari.adresiDogrula('localhost:5038', yayinSurumu: false),
+        throwsArgumentError,
+      );
+      expect(
+        () => ApiAyarlari.adresiDogrula('', yayinSurumu: false),
+        throwsArgumentError,
+      );
+    });
   });
 }

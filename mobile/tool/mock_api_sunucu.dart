@@ -5,8 +5,10 @@
 // Gercek ASP.NET Core projesi (.NET 10) calistirilamadiginda mobil
 // uygulamayi denemek icin kullanilir. Gercek backend'in davranisini taklit
 // eder:
-//   - GET/POST /Account/Login, /Account/Register : antiforgery alanli form,
-//     basarili giriste 302 + "DigitalGardrop.Identity" cerezi
+//   - POST /api/account/login    : JSON giris; 200 + hesap + Identity cerezi,
+//     401 hatali bilgi, 5 hatali denemede 423 (5 dk kilit)
+//   - POST /api/account/register : JSON kayit; 201, 400 alan hatalari
+//   - POST /api/account/logout   : sunucuda oturumu kapatir (204)
 //   - /api/... oturum ister; oturum yoksa 401
 //   - GET  /api/clothingitems/antiforgery-token : {"requestToken": "..."}
 //   - GET/POST /api/clothingitems, GET/PUT/DELETE /api/clothingitems/{id}
@@ -18,7 +20,8 @@
 //     kiyafeti olan kategori silinemez (409)
 //   - GET  /uploads/... : yuklenen fotograflar
 //   - Yazma istekleri "RequestVerificationToken" basligi ister; gecersiz
-//     veride ProblemDetails (400) doner.
+//     veride ProblemDetails (400) doner. Yerel fotograf adresi yalnizca
+//     kiyafet sahibinin klasorundeki mevcut bir dosyayi gosterebilir.
 //   - Veriler bellekte tutulur; sunucu kapaninca sifirlanir.
 //
 // Calistirma (mobile klasorunde):
@@ -27,6 +30,7 @@
 //   dart run tool/mock_api_sunucu.dart bozuk      -> listede gecersiz JSON
 //   dart run tool/mock_api_sunucu.dart hata       -> HTTP 500
 //   dart run tool/mock_api_sunucu.dart yavas      -> 12 sn gecikme (zaman asimi)
+//   dart run tool/mock_api_sunucu.dart kategorisiz -> sunucuda kategori yok
 // Hesaplar:
 //   demo@dijitalgardirop.com  / Demo1234!  (Kullanici)
 //   admin@dijitalgardirop.com / Admin1234  (Yonetici)
@@ -39,7 +43,6 @@ import 'dart:typed_data';
 
 const int port = 5038;
 const String oturumCerezi = 'DigitalGardrop.Identity';
-const String antiforgeryCerezi = '.AspNetCore.Antiforgery.Mock';
 const String demoEposta = 'demo@dijitalgardirop.com';
 const String demoSifre = 'Demo1234!';
 const String adminEposta = 'admin@dijitalgardirop.com';
@@ -63,7 +66,10 @@ int sonrakiKullaniciId = 3;
 
 /// oturum anahtari -> e-posta
 final Map<String, String> oturumlar = {};
-final Set<String> formAnahtarlari = {};
+
+/// Hesap kilitleme (Identity: 5 hatali deneme -> 5 dakika).
+final Map<String, int> hataliGirisler = {};
+final Map<String, DateTime> kilitler = {};
 
 /// API antiforgery anahtari -> oturum anahtari
 final Map<String, String> apiAnahtarlari = {};
@@ -157,7 +163,14 @@ void _ornekVerileriYukle(String mod) {
 
 Future<void> main(List<String> argumanlar) async {
   final mod = argumanlar.isEmpty ? 'normal' : argumanlar.first;
-  const gecerliModlar = {'normal', 'bos', 'bozuk', 'hata', 'yavas'};
+  const gecerliModlar = {
+    'normal',
+    'bos',
+    'bozuk',
+    'hata',
+    'yavas',
+    'kategorisiz',
+  };
 
   if (!gecerliModlar.contains(mod)) {
     print('Bilinmeyen mod: $mod. Seçenekler: ${gecerliModlar.join(', ')}');
@@ -165,6 +178,9 @@ Future<void> main(List<String> argumanlar) async {
     return;
   }
   _ornekVerileriYukle(mod);
+  if (mod == 'kategorisiz') {
+    kategoriler.clear();
+  }
 
   // anyIPv4: hem iOS Simulator (localhost) hem Android emulatoru
   // (10.0.2.2) bu sunucuya ulasabilir.
@@ -184,13 +200,15 @@ Future<void> _istegiIsle(HttpRequest istek, String mod) async {
   final yanit = istek.response;
 
   try {
-    if (yol == '/Account/Login' || yol == '/Account/Register') {
-      if (istek.method == 'GET') {
-        await _formSayfasi(yanit, yol);
-      } else if (istek.method == 'POST') {
-        await _formGonderimi(istek, yanit, yol);
+    // Oturum gerektirmeyen JSON hesap uc noktalari.
+    if (istek.method == 'POST' &&
+        (yol == '/api/account/login' || yol == '/api/account/register')) {
+      if (istek.headers.contentType?.mimeType != 'application/json') {
+        await _json(yanit, 415, {'title': 'Unsupported Media Type'});
+      } else if (yol == '/api/account/login') {
+        await _jsonGiris(istek, yanit);
       } else {
-        await _metin(yanit, 405, 'Yalnızca GET ve POST desteklenir.');
+        await _jsonKayit(istek, yanit);
       }
       return;
     }
@@ -219,78 +237,152 @@ Future<void> _istegiIsle(HttpRequest istek, String mod) async {
   }
 }
 
-// GIRIS / KAYIT FORMLARI
+// GIRIS / KAYIT (JSON) - web AccountApiController ile ayni kurallar
 
-Future<void> _formSayfasi(HttpResponse yanit, String yol) async {
-  final anahtar = _yeniAnahtar();
-  formAnahtarlari.add(anahtar);
-  yanit.headers.add(
-    'set-cookie',
-    '$antiforgeryCerezi=$anahtar; path=/; samesite=strict; httponly',
-  );
-  final baslik = yol == '/Account/Login' ? 'Giriş Yap' : 'Kayıt Ol';
-  await _html(
-    yanit,
-    200,
-    '<form action="$yol" method="post"><h1>$baslik</h1>'
-    '<input name="__RequestVerificationToken" type="hidden" value="$anahtar" />'
-    '</form>',
-  );
+Map<String, Object?> _hesapJson(Kullanici k) => {
+  'id': k.id,
+  'displayName': k.ad,
+  'email': k.eposta,
+  'profileImageUrl': null,
+  'roles': [k.admin ? 'Admin' : 'User'],
+  'isAdmin': k.admin,
+};
+
+Future<Map<dynamic, dynamic>> _jsonGovde(HttpRequest istek) async {
+  try {
+    final govde = jsonDecode(await utf8.decoder.bind(istek).join());
+    return govde is Map ? govde : {};
+  } on FormatException {
+    return {};
+  }
 }
 
-Future<void> _formGonderimi(
-  HttpRequest istek,
+Future<void> _dogrulamaHatasi(
   HttpResponse yanit,
-  String yol,
-) async {
-  final alanlar = Uri.splitQueryString(await utf8.decoder.bind(istek).join());
+  Map<String, List<String>> hatalar,
+) => _json(yanit, 400, {
+  'title': 'One or more validation errors occurred.',
+  'status': 400,
+  'errors': hatalar,
+});
 
-  final formAnahtari = alanlar['__RequestVerificationToken'];
-  if (formAnahtari == null ||
-      formAnahtari != _cerez(istek, antiforgeryCerezi) ||
-      !formAnahtarlari.contains(formAnahtari)) {
-    print('  Antiforgery doğrulaması başarısız');
-    await _metin(yanit, 400, 'Bad Request');
+Future<void> _jsonGiris(HttpRequest istek, HttpResponse yanit) async {
+  final veri = await _jsonGovde(istek);
+  final eposta = (veri['email'] is String ? veri['email'] as String : '')
+      .trim()
+      .toLowerCase();
+  final sifre = veri['password'] is String ? veri['password'] as String : '';
+
+  final hatalar = <String, List<String>>{
+    if (eposta.isEmpty) 'Email': ['E-posta zorunludur.'],
+    if (eposta.isNotEmpty && !eposta.contains('@'))
+      'Email': ['Geçerli bir e-posta giriniz.'],
+    if (sifre.isEmpty) 'Password': ['Şifre zorunludur.'],
+  };
+  if (hatalar.isNotEmpty) {
+    await _dogrulamaHatasi(yanit, hatalar);
     return;
   }
 
-  final eposta = (alanlar['Email'] ?? '').trim().toLowerCase();
-  final sifre = alanlar['Password'] ?? '';
+  final kullanici = kullanicilar[eposta];
+  if (kullanici == null) {
+    await _json(yanit, 401, {'title': 'E-posta veya şifre hatalı.', 'status': 401});
+    return;
+  }
 
-  if (yol == '/Account/Login') {
-    final kullanici = kullanicilar[eposta];
-    if (kullanici == null || kullanici.sifre != sifre) {
-      print('  Giriş başarısız: $eposta');
-      await _html(yanit, 200, '<p>E-posta veya sifre hatali.</p>');
+  final kilit = kilitler[eposta];
+  if (kilit != null && kilit.isAfter(DateTime.now())) {
+    await _kilitli(yanit);
+    return;
+  }
+
+  if (kullanici.sifre != sifre) {
+    final sayi = (hataliGirisler[eposta] ?? 0) + 1;
+    hataliGirisler[eposta] = sayi;
+    print('  Giriş başarısız ($sayi): $eposta');
+    if (sayi >= 5) {
+      hataliGirisler.remove(eposta);
+      kilitler[eposta] = DateTime.now().add(const Duration(minutes: 5));
+      await _kilitli(yanit);
       return;
     }
-    final oturum = _yeniAnahtar();
-    oturumlar[oturum] = eposta;
-    print('  Giriş başarılı: $eposta${kullanici.admin ? ' (Admin)' : ''}');
-    yanit.headers.add('set-cookie', '$oturumCerezi=$oturum; path=/; httponly');
-    await _yonlendir(yanit, '/');
+    await _json(yanit, 401, {'title': 'E-posta veya şifre hatalı.', 'status': 401});
     return;
   }
 
-  // Kayit (Identity parola kurallari: 8+, buyuk, kucuk harf ve rakam)
-  final ad = (alanlar['DisplayName'] ?? '').trim();
-  final gecerli =
-      ad.length >= 2 &&
-      eposta.contains('@') &&
-      sifre.length >= 8 &&
-      RegExp('[A-Z]').hasMatch(sifre) &&
-      RegExp('[a-z]').hasMatch(sifre) &&
-      RegExp('[0-9]').hasMatch(sifre) &&
-      sifre == alanlar['ConfirmPassword'] &&
-      !kullanicilar.containsKey(eposta);
-  if (!gecerli) {
-    print('  Kayıt başarısız: $eposta');
-    await _html(yanit, 200, '<p>Kayit formunda hata var.</p>');
+  hataliGirisler.remove(eposta);
+  final oturum = _yeniAnahtar();
+  oturumlar[oturum] = eposta;
+  print('  Giriş başarılı: $eposta${kullanici.admin ? ' (Admin)' : ''}');
+  yanit.headers.add(
+    'set-cookie',
+    '$oturumCerezi=$oturum; path=/; samesite=lax; httponly',
+  );
+  await _json(yanit, 200, _hesapJson(kullanici));
+}
+
+Future<void> _kilitli(HttpResponse yanit) => _json(yanit, 423, {
+  'title': 'Çok fazla hatalı giriş yaptınız. 5 dakika sonra tekrar deneyiniz.',
+  'status': 423,
+});
+
+Future<void> _jsonKayit(HttpRequest istek, HttpResponse yanit) async {
+  final veri = await _jsonGovde(istek);
+  String alan(String ad) => veri[ad] is String ? veri[ad] as String : '';
+  final ad = alan('displayName').trim();
+  final eposta = alan('email').trim().toLowerCase();
+  final sifre = alan('password');
+  final tekrar = alan('confirmPassword');
+
+  final hatalar = <String, List<String>>{};
+  void ekle(String alanAdi, String mesaj) =>
+      (hatalar[alanAdi] ??= []).add(mesaj);
+
+  if (ad.isEmpty) {
+    ekle('DisplayName', 'Kullanıcı adı zorunludur.');
+  } else if (ad.length < 2 || ad.length > 80) {
+    ekle('DisplayName', 'Kullanıcı adı 2-80 karakter olmalıdır.');
+  }
+  if (eposta.isEmpty) {
+    ekle('Email', 'E-posta zorunludur.');
+  } else if (!eposta.contains('@')) {
+    ekle('Email', 'Geçerli bir e-posta giriniz.');
+  }
+  if (sifre.length < 8) {
+    ekle('Password', 'Şifre en az 8 karakter olmalıdır.');
+  }
+  if (tekrar != sifre) {
+    ekle('ConfirmPassword', 'Şifreler eşleşmiyor.');
+  }
+  if (hatalar.isNotEmpty) {
+    await _dogrulamaHatasi(yanit, hatalar);
     return;
   }
-  kullanicilar[eposta] = Kullanici(sonrakiKullaniciId++, ad, eposta, sifre);
+  if (kullanicilar.containsKey(eposta)) {
+    await _dogrulamaHatasi(yanit, {
+      'Email': ['Bu e-posta adresi zaten kayıtlı.'],
+    });
+    return;
+  }
+  // Identity parola kurallari: buyuk harf, kucuk harf ve rakam.
+  if (!RegExp('[A-Z]').hasMatch(sifre)) {
+    ekle('Password', "Passwords must have at least one uppercase ('A'-'Z').");
+  }
+  if (!RegExp('[a-z]').hasMatch(sifre)) {
+    ekle('Password', "Passwords must have at least one lowercase ('a'-'z').");
+  }
+  if (!RegExp('[0-9]').hasMatch(sifre)) {
+    ekle('Password', "Passwords must have at least one digit ('0'-'9').");
+  }
+  if (hatalar.isNotEmpty) {
+    await _dogrulamaHatasi(yanit, hatalar);
+    return;
+  }
+
+  final yeni = Kullanici(sonrakiKullaniciId++, ad, eposta, sifre);
+  kullanicilar[eposta] = yeni;
   print('  Kayıt başarılı: $eposta');
-  await _yonlendir(yanit, '/Account/Login');
+  await _json(yanit, 201, _hesapJson(yeni));
 }
 
 // API
@@ -321,14 +413,7 @@ Future<void> _apiIstegi(
   final parcalar = yol.split('/').where((p) => p.isNotEmpty).toList();
 
   if (yol == '/api/account/me' && istek.method == 'GET') {
-    await _json(yanit, 200, {
-      'id': kullanici.id,
-      'displayName': kullanici.ad,
-      'email': kullanici.eposta,
-      'profileImageUrl': null,
-      'roles': [kullanici.admin ? 'Admin' : 'User'],
-      'isAdmin': kullanici.admin,
-    });
+    await _json(yanit, 200, _hesapJson(kullanici));
     return;
   }
 
@@ -347,6 +432,19 @@ Future<void> _apiIstegi(
       await _json(yanit, 400, {'title': 'Bad Request', 'status': 400});
       return;
     }
+  }
+
+  if (yol == '/api/account/logout' && istek.method == 'POST') {
+    oturumlar.remove(oturum);
+    apiAnahtarlari.removeWhere((_, sahip) => sahip == oturum);
+    print('  Çıkış: ${kullanici.eposta}');
+    yanit.headers.add(
+      'set-cookie',
+      '$oturumCerezi=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/',
+    );
+    yanit.statusCode = 204;
+    await yanit.close();
+    return;
   }
 
   if (parcalar.length >= 2 && parcalar[1] == 'categories') {
@@ -551,6 +649,23 @@ Future<void> _kiyafetIstegi(
       });
       return;
     }
+    if (istek.method == 'PUT' && kayit == null) {
+      await _json(yanit, 404, {'hata': 'Kıyafet bulunamadı.'});
+      return;
+    }
+    // Gercek backend: yerel fotograf adresi kiyafet sahibine ait olmali.
+    final sahipId = istek.method == 'POST'
+        ? kullanici.id
+        : (kayit!['userId'] as int?) ?? kullanici.id;
+    if (!_gorselSahibinMi(veri['imageUrl'], sahipId, kayit?['imageUrl'])) {
+      print('  Görsel sahiplik hatası');
+      await _dogrulamaHatasi(yanit, {
+        'ImageUrl': [
+          'Bu görsel adresi kullanılamaz. Fotoğrafı uygulamadan yükleyiniz.',
+        ],
+      });
+      return;
+    }
     final kategoriId = (veri['categoryId'] as num).toInt();
     final alanlar = <String, Object?>{
       'name': (veri['name'] as String).trim(),
@@ -624,6 +739,16 @@ Map<String, List<String>> _dogrula(Map<dynamic, dynamic> veri) {
     hatalar['ImageUrl'] = ['Geçerli bir görsel adresi giriniz.'];
   }
   return hatalar;
+}
+
+/// Web ClothingItemsApiController.IsImageUrlAllowed ile ayni kural.
+bool _gorselSahibinMi(Object? adres, int sahipId, Object? mevcut) {
+  if (adres is! String || adres.isEmpty || !adres.startsWith('/')) {
+    return true;
+  }
+  if (adres == mevcut) return true;
+  return adres.startsWith('/uploads/clothing/$sahipId/') &&
+      fotograflar.containsKey(adres);
 }
 
 bool _gorselGecerli(String adres) {
@@ -727,23 +852,10 @@ String? _cerez(HttpRequest istek, String ad) {
   return null;
 }
 
-Future<void> _yonlendir(HttpResponse yanit, String hedef) async {
-  yanit.statusCode = 302;
-  yanit.headers.set('location', hedef);
-  await yanit.close();
-}
-
 Future<void> _json(HttpResponse yanit, int kod, Object veri) async {
   yanit.statusCode = kod;
   yanit.headers.contentType = ContentType.json; // application/json; utf-8
   yanit.write(jsonEncode(veri));
-  await yanit.close();
-}
-
-Future<void> _html(HttpResponse yanit, int kod, String govde) async {
-  yanit.statusCode = kod;
-  yanit.headers.contentType = ContentType.html;
-  yanit.write('<!DOCTYPE html><html><body>$govde</body></html>');
   await yanit.close();
 }
 

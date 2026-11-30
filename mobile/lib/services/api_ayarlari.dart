@@ -27,6 +27,28 @@ class ApiAyarlari {
     return 'http://localhost:$port';
   }
 
+  /// 6. HAFTA: Gerçek kullanımda HTTPS zorunluluğu.
+  ///
+  /// Yayın (release) sürümünde taban adres `https://` ile başlamalıdır;
+  /// parola ve oturum çerezi şifrelenmemiş bağlantıyla gönderilmez.
+  /// Geliştirmede (debug/profile) emülatör ve simülatör yerel Web API'ye
+  /// `http://` ile bağlanabilir. Uygun değilse [ArgumentError] fırlatır.
+  static String adresiDogrula(String adres, {bool? yayinSurumu}) {
+    final yayin = yayinSurumu ?? kReleaseMode;
+    final uri = Uri.tryParse(adres.trim());
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+      throw ArgumentError.value(adres, 'API_BASE_URL', 'Geçersiz API adresi');
+    }
+    if (yayin && uri.scheme != 'https') {
+      throw ArgumentError.value(
+        adres,
+        'API_BASE_URL',
+        'Yayın sürümünde API adresi https:// ile başlamalıdır',
+      );
+    }
+    return adres.trim();
+  }
+
   /// Sunucu bu süre içinde yanıt vermezse istek iptal edilir.
   static const Duration zamanAsimi = Duration(seconds: 8);
 }

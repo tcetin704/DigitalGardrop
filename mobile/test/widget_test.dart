@@ -769,6 +769,19 @@ void main() {
     expect((await repo.kiyafetleriGetir()).single.name, 'Yeşil Kazak');
   });
 
+  testWidgets('Sunucuda kategori yoksa form uyarı gösterir', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: KiyafetFormSayfasi(repository: _KategorisizRepository())),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('formKategoriYok')), findsOneWidget);
+    expect(find.textContaining('Henüz kategori tanımlanmamış'), findsOneWidget);
+    expect(find.byKey(const Key('formKaydet')), findsNothing);
+  });
+
   testWidgets('Desteklenmeyen fotoğraf türü reddedilir', (
     WidgetTester tester,
   ) async {
@@ -892,6 +905,14 @@ class _SahteYonetim extends YonetimServisi {
   }
 }
 
+/// 6. HAFTA: Sunucusunda hiç kategori olmayan kaynak.
+class _KategorisizRepository extends OrnekVeriRepository {
+  _KategorisizRepository() : super(kiyafetler: const []);
+
+  @override
+  Future<List<Category>> kategorileriGetir() async => const [];
+}
+
 /// Fotoğraf yüklemeyi destekleyen ve yüklenen dosya adlarını kaydeden kaynak.
 class _FotografliRepository extends OrnekVeriRepository {
   _FotografliRepository() : super(kiyafetler: const []);
@@ -976,7 +997,7 @@ class _SahteOturum extends OturumServisi {
   }
 
   @override
-  void cikisYap() => _girisYapildi = false;
+  Future<void> cikisYap() async => _girisYapildi = false;
 }
 
 /// Testlerde sırayla verilen yanıtları döndüren sahte veri kaynağı.

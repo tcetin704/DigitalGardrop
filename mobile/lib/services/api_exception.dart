@@ -26,8 +26,9 @@ class ApiException implements Exception {
     this.sunucuMesaji,
   });
 
-  /// 6. HAFTA: Sunucunun ProblemDetails "detail" alanındaki açıklama
-  /// (ör. 409 "Bu kategoride kıyafet bulunduğu için silinemez.").
+  /// 6. HAFTA: Sunucunun ProblemDetails "detail" (yoksa "title") açıklaması
+  /// (ör. 409 "Bu kategoride kıyafet bulunduğu için silinemez." veya
+  /// 423 "Çok fazla hatalı giriş yaptınız...").
   final String? sunucuMesaji;
 
   final ApiHataTuru tur;
@@ -65,7 +66,7 @@ class ApiException implements Exception {
       dogrulamaMesajlari.isEmpty
           ? 'Gönderilen bilgiler sunucu tarafından kabul edilmedi.'
           : dogrulamaMesajlari.join('\n'),
-    ApiHataTuru.girisBasarisiz => 'E-posta veya şifre hatalı.',
+    ApiHataTuru.girisBasarisiz => sunucuMesaji ?? 'E-posta veya şifre hatalı.',
     ApiHataTuru.kayitBasarisiz =>
       'Kayıt tamamlanamadı. Bu e-posta adresi zaten kayıtlı olabilir.',
     ApiHataTuru.bilinmeyen => 'Beklenmeyen bir hata oluştu.',

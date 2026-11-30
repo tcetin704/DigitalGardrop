@@ -121,23 +121,32 @@ class ApiKiyafetRepository extends KiyafetRepository {
   /// eski sürümdeyse (404) tohum verisindeki kategorilere döner.
   @override
   Future<List<Category>> kategorileriGetir() async {
+    final Object? json;
     try {
-      final json = await _api.getJson('/api/categories');
-      if (json is! List) {
-        return varsayilanKategoriler;
-      }
-      final liste = json
-          .whereType<Map<String, dynamic>>()
-          .map(Category.fromJson)
-          .toList();
-      return liste.isEmpty ? varsayilanKategoriler : liste;
+      json = await _api.getJson('/api/categories');
     } on ApiException catch (hata) {
+      // Kategori API'si olmayan eski bir backend: tohum verisindeki liste.
       if (hata.tur == ApiHataTuru.bulunamadi) {
         return varsayilanKategoriler;
       }
       rethrow;
-    } on FormatException {
-      return varsayilanKategoriler;
+    }
+    // 6. HAFTA: Sunucunun listesi esas alinir. Bos liste "henuz kategori
+    // yok" demektir; sabit kategorilere donulmez (sunucuda olmayan bir
+    // kategoriyle kayit 400 alirdi).
+    if (json is! List) {
+      throw const ApiException(
+        ApiHataTuru.gecersizVeri,
+        ayrinti: 'Kategori listesi bekleniyordu.',
+      );
+    }
+    try {
+      return json
+          .whereType<Map<String, dynamic>>()
+          .map(Category.fromJson)
+          .toList();
+    } on FormatException catch (hata) {
+      throw ApiException(ApiHataTuru.gecersizVeri, ayrinti: hata.message);
     }
   }
 

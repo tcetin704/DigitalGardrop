@@ -2,36 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:digital_gardrop_mobile/logic/form_dogrulama.dart';
 import 'package:digital_gardrop_mobile/services/form_yardimcilari.dart';
 
-// 4. HAFTA: Cerez/antiforgery yardimcilari ve form dogrulama testleri.
+// 4. HAFTA: Cerez yardimcilari ve form dogrulama testleri.
 
 void main() {
-  group('antiforgeryTokeniBul', () {
-    test('ASP.NET Core formundaki gizli alanı bulur', () {
-      const html =
-          '<form action="/Account/Login" method="post">'
-          '<input name="__RequestVerificationToken" type="hidden" '
-          'value="CfDJ8Abc-_123" /></form>';
-      expect(antiforgeryTokeniBul(html), 'CfDJ8Abc-_123');
-    });
-
-    test('alan sırası farklı olsa da bulur', () {
-      const html =
-          '<input type="hidden" value="xyz" '
-          'name="__RequestVerificationToken">';
-      expect(antiforgeryTokeniBul(html), 'xyz');
-    });
-
-    test('alan yoksa veya boşsa null döner', () {
-      expect(antiforgeryTokeniBul('<p>Giriş</p>'), isNull);
-      expect(
-        antiforgeryTokeniBul(
-          '<input name="__RequestVerificationToken" value="" />',
-        ),
-        isNull,
-      );
-    });
-  });
-
   group('Set-Cookie ayrıştırma', () {
     test('birleşik başlık, tarihteki virgüle rağmen doğru bölünür', () {
       final parcalar = setCookieBasliklariniAyir(

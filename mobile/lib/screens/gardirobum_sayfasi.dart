@@ -150,13 +150,14 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
     }
   }
 
-  void _cikisYap() {
+  Future<void> _cikisYap() async {
     final genelCikis = widget.onCikis;
     if (genelCikis != null) {
       genelCikis();
       return;
     }
-    widget.oturum?.cikisYap();
+    await widget.oturum?.cikisYap();
+    if (!mounted) return;
     _kiyafetleriYukle();
   }
 

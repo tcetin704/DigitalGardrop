@@ -1,20 +1,22 @@
 import '../models/hesap_bilgisi.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
-import 'form_yardimcilari.dart';
 
-/// 4. HAFTA: Giriş, kayıt ve çıkış işlemleri.
+/// Giriş, kayıt ve çıkış işlemleri.
 ///
-/// Web projesinde ayrı bir JSON giriş uç noktası yoktur; giriş ve kayıt
-/// MVC formlarıyla (/Account/Login, /Account/Register) yapılır ve formlar
-/// antiforgery koruması içerir. Bu sınıf aynı formu mobil uygulamadan
-/// gönderir; başarılı girişte sunucunun verdiği oturum çerezi [ApiClient]
-/// içinde saklanır ve /api/clothingitems isteklerinde kullanılır.
+/// 6. HAFTA: Mobil uygulama HTML formları yerine web projesindeki JSON
+/// hesap API'sini (`AccountApiController`) kullanır:
+///   - POST /api/account/login    → 200 + hesap bilgisi + oturum çerezi
+///   - POST /api/account/register → 201 (otomatik giriş yapılmaz)
+///   - POST /api/account/logout   → 204, sunucu oturumu kapatır
+/// Oturum yine ASP.NET Core Identity çerezidir (`DigitalGardrop.Identity`);
+/// [ApiClient] çerezi saklar ve /api isteklerinde gönderir.
 class OturumServisi {
   OturumServisi(this._api);
 
-  static const String girisYolu = '/Account/Login';
-  static const String kayitYolu = '/Account/Register';
+  static const String girisYolu = '/api/account/login';
+  static const String kayitYolu = '/api/account/register';
+  static const String cikisYolu = '/api/account/logout';
 
   final ApiClient _api;
 
@@ -49,85 +51,73 @@ class OturumServisi {
   }
 
   /// Başarılıysa sessizce tamamlanır, değilse [ApiException] fırlatır.
+  /// Hatalı bilgi (401) ve kilitli hesap (423) [ApiHataTuru.girisBasarisiz]
+  /// olarak, sunucunun mesajıyla birlikte bildirilir.
   Future<void> girisYap({
     required String eposta,
     required String sifre,
   }) async {
-    final token = await _formAnahtariAl(girisYolu);
+    // Onceki oturumdan kalan cerezler yeni giriste kullanilmaz.
+    _api.oturumuKapat();
+    _hesap = null;
 
-    final yanit = await _api.postForm(girisYolu, {
-      'Email': eposta.trim(),
-      'Password': sifre,
-      antiforgeryAlanAdi: token,
-    });
+    final Object? json;
+    try {
+      json = await _api.postJsonOturumsuz(girisYolu, {
+        'email': eposta.trim(),
+        'password': sifre,
+      });
+    } on ApiException catch (hata) {
+      if (hata.durumKodu == 401 || hata.durumKodu == 423) {
+        throw ApiException(
+          ApiHataTuru.girisBasarisiz,
+          durumKodu: hata.durumKodu,
+          ayrinti: girisYolu,
+          sunucuMesaji: hata.sunucuMesaji,
+        );
+      }
+      rethrow;
+    }
 
-    // Basarili giris: sunucu 302 ile ana sayfaya yonlendirir ve
-    // oturum cerezini gonderir.
-    if (_yonlendirmeMi(yanit.statusCode) && _api.oturumVar) {
-      return;
+    if (!_api.oturumVar) {
+      throw const ApiException(
+        ApiHataTuru.gecersizVeri,
+        ayrinti: 'Sunucu oturum çerezi göndermedi.',
+      );
     }
-    // Hatali bilgi: sunucu formu hata mesajiyla yeniden gosterir (200).
-    if (yanit.statusCode == 200) {
-      throw const ApiException(ApiHataTuru.girisBasarisiz);
+
+    // Yanittaki hesap bilgisi profil ve yonetici menusu icin saklanir;
+    // okunamazsa daha sonra /api/account/me ile alinir.
+    if (json is Map<String, dynamic>) {
+      try {
+        _hesap = HesapBilgisi.fromJson(json);
+      } on FormatException {
+        _hesap = null;
+      }
     }
-    throw ApiException(
-      ApiHataTuru.sunucu,
-      durumKodu: yanit.statusCode,
-      ayrinti: girisYolu,
-    );
   }
 
   /// Başarılıysa sessizce tamamlanır; ardından [girisYap] çağrılmalıdır.
+  /// Sunucu doğrulama hatalarını (kayıtlı e-posta, parola kuralları)
+  /// [ApiHataTuru.dogrulama] ile alan mesajlarıyla birlikte bildirir.
   Future<void> kayitOl({
     required String kullaniciAdi,
     required String eposta,
     required String sifre,
     required String sifreTekrari,
   }) async {
-    final token = await _formAnahtariAl(kayitYolu);
-
-    final yanit = await _api.postForm(kayitYolu, {
-      'DisplayName': kullaniciAdi.trim(),
-      'Email': eposta.trim(),
-      'Password': sifre,
-      'ConfirmPassword': sifreTekrari,
-      antiforgeryAlanAdi: token,
+    await _api.postJsonOturumsuz(kayitYolu, {
+      'displayName': kullaniciAdi.trim(),
+      'email': eposta.trim(),
+      'password': sifre,
+      'confirmPassword': sifreTekrari,
     });
-
-    // Basarili kayit: sunucu giris sayfasina yonlendirir.
-    if (_yonlendirmeMi(yanit.statusCode)) {
-      return;
-    }
-    // Dogrulama hatasi veya kayitli e-posta: form yeniden gosterilir.
-    if (yanit.statusCode == 200) {
-      throw const ApiException(ApiHataTuru.kayitBasarisiz);
-    }
-    throw ApiException(
-      ApiHataTuru.sunucu,
-      durumKodu: yanit.statusCode,
-      ayrinti: kayitYolu,
-    );
   }
 
-  /// Oturum çerezini siler.
-  void cikisYap() {
+  /// 6. HAFTA: Sunucuda oturumu kapatır (POST /api/account/logout) ve
+  /// yerel çerezi siler. Sunucuya ulaşılamasa da yerel oturum kapanır.
+  Future<void> cikisYap() async {
     _hesap = null;
-    _api.oturumuKapat();
+    await _api.sunucudaOturumuKapat(cikisYolu);
   }
-
-  /// Form sayfasını alıp gizli antiforgery anahtarını çıkarır.
-  /// Sayfa alınırken sunucunun antiforgery çerezi de saklanır.
-  Future<String> _formAnahtariAl(String yol) async {
-    final html = await _api.getHtml(yol);
-    final token = antiforgeryTokeniBul(html);
-    if (token == null) {
-      throw ApiException(
-        ApiHataTuru.gecersizVeri,
-        ayrinti: '$yol sayfasında güvenlik anahtarı bulunamadı.',
-      );
-    }
-    return token;
-  }
-
-  bool _yonlendirmeMi(int kod) => kod == 301 || kod == 302 || kod == 303;
 }

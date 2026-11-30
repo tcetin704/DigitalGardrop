@@ -1,31 +1,9 @@
-// 4. HAFTA: ASP.NET Core cerez ve form yardimcilari
+// 4. HAFTA: ASP.NET Core cerez yardimcilari
 //
-// Web projesi girisi bir MVC formu (/Account/Login) ve cerez ile yapar.
-// Mobil uygulama bu akisi taklit eder:
-//   1) Giris sayfasini al, gizli guvenlik anahtarini (antiforgery) bul
-//   2) Formu bu anahtar ve cerezle gonder
-//   3) Sunucunun verdigi oturum cerezini sonraki API isteklerinde kullan
-
-/// Formdaki gizli antiforgery alanının adı.
-const String antiforgeryAlanAdi = '__RequestVerificationToken';
-
-/// HTML içindeki gizli antiforgery alanının değerini bulur; yoksa null.
-String? antiforgeryTokeniBul(String html) {
-  final inputDesen = RegExp(
-    '<input[^>]*name="$antiforgeryAlanAdi"[^>]*>',
-    caseSensitive: false,
-  );
-  final input = inputDesen.firstMatch(html)?.group(0);
-  if (input == null) {
-    return null;
-  }
-
-  final deger = RegExp('value="([^"]*)"').firstMatch(input)?.group(1);
-  if (deger == null || deger.isEmpty) {
-    return null;
-  }
-  return deger;
-}
+// Web projesi oturumu Identity cereziyle (DigitalGardrop.Identity) tutar.
+// 6. haftadan itibaren mobil giris JSON API ile yapilir
+// (POST /api/account/login); sunucunun verdigi cerez saklanip sonraki
+// API isteklerinde gonderilir. Bu dosya Set-Cookie basliklarini ayristirir.
 
 /// Birleştirilmiş Set-Cookie başlığını tek tek çerezlere ayırır.
 ///

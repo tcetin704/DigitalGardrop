@@ -60,8 +60,9 @@ class _OturumKapisiState extends State<OturumKapisi> {
     _girisEkraninaDon('Oturumunun süresi doldu. Lütfen tekrar giriş yap.');
   }
 
-  void _cikisYap() {
-    widget.oturum.cikisYap();
+  Future<void> _cikisYap() async {
+    await widget.oturum.cikisYap();
+    if (!mounted) return;
     _girisEkraninaDon('Çıkış yapıldı.');
   }
 

@@ -1,7 +1,9 @@
 # Mobil – Web API Sözleşmesi
 
-> **Durum (6. hafta, güncellendi):** Hesap, kategori ve fotoğraf yükleme
-> uç noktaları eklendi.
+> **Durum (6. hafta, güncellendi):** Mobil giriş/kayıt/çıkış JSON hesap
+> API'sine taşındı; hesap, kategori ve fotoğraf yükleme uç noktaları
+> eklendi; görsel adresinde sahiplik doğrulaması ve HTTPS kuralları
+> getirildi.
 >
 > **Önceki durum (4. hafta):** Web ekibinin yazdığı
 > `ClothingItemsApiController` ve `AccountController` incelenerek bu belge
@@ -13,15 +15,38 @@
 
 Backend, ASP.NET Core Identity altyapısını kullanmaktadır. Kullanıcı yönetimi UserManager, SignInManager ve RoleManager servisleri üzerinden gerçekleştirilir.
 
-Giriş ve kayıt MVC formlarıyla yapılır. Mobil uygulama, başarılı giriş sonrasında `DigitalGardrop.Identity` oturum çerezini kullanır.
+Web sitesi giriş ve kaydı MVC formlarıyla (`/Account/Login`,
+`/Account/Register`) yapar. **Mobil uygulama 6. haftadan itibaren JSON
+hesap API'sini (`AccountApiController`) kullanır.** Oturum her iki yolda da
+aynı Identity çerezidir (`DigitalGardrop.Identity`); kurallar (parola,
+kilitleme, kayıtlı e-posta) aynıdır.
 
-| İstek | Beklenen yanıt |
-|---|---|
-| GET /Account/Login | 200 ve antiforgery token |
-| POST /Account/Login | Başarılı girişte 302 ve oturum çerezi |
-| GET /Account/Register | 200 ve kayıt formu |
-| POST /Account/Register | Başarılı kayıtta 302 |
-| GET /api/clothingitems | 200 ve JSON liste |
+| İstek | Gövde | Yanıt |
+|---|---|---|
+| `POST /api/account/login` | `{ "email", "password" }` | 200 + hesap bilgisi + oturum çerezi · 400 doğrulama · 401 hatalı bilgi · 423 hesap kilitli |
+| `POST /api/account/register` | `{ "displayName", "email", "password", "confirmPassword" }` | 201 + hesap bilgisi (otomatik giriş yok) · 400 alan hataları |
+| `POST /api/account/logout` | — (antiforgery başlığı) | 204, sunucu oturumu kapatır ve çerezi siler · 401 oturum yok |
+| `GET /api/account/me` | — | 200 hesap bilgisi · 401 |
+
+- Giriş ve kayıt oturum öncesi olduğu için antiforgery istemez
+  (`[IgnoreAntiforgeryToken]`); bunun yerine yalnızca
+  `Content-Type: application/json` kabul edilir (`[Consumes]`, aksi 415).
+  Başka bir sitedeki HTML formu bu içerik türünü gönderemez ve CORS açık
+  olmadığı için tarayıcı böyle bir isteğe izin vermez.
+- Hatalı bilgi ve kilit yanıtları ProblemDetails biçimindedir; mobil
+  uygulama `title` metnini kullanıcıya gösterir:
+
+```json
+{ "title": "E-posta veya şifre hatalı.", "status": 401 }
+```
+
+- Kayıt hataları ModelState biçimindedir (`errors.Email`,
+  `errors.Password`, `errors.ConfirmPassword`, `errors.DisplayName`).
+  Identity parola kuralı hataları `Password` alanına yazılır.
+- Çıkış diğer yazma istekleri gibi `RequestVerificationToken` başlığı
+  ister. Mobil uygulama çıkışta sunucuya ulaşamasa veya oturumun süresi
+  zaten dolmuş olsa da (401) telefondaki oturumu kapatır; bu durumda
+  "oturum süresi doldu" uyarısı gösterilmez.
 
 API isteklerinde oturum bulunmuyorsa 401, yetkilendirme başarısızsa 403 döndürülür. Başka kullanıcıya ait erişilemeyen kıyafet kayıtlarında 404 döndürülür.
 
@@ -59,6 +84,18 @@ gösterir. Bu yalnızca arayüz kolaylığıdır; yetki kontrolü sunucudadır.
 | Oturum yokken 401 / girişe 302 | "Giriş yapman gerekiyor" + Giriş yap |
 | 403 | "Bu işlem için yetkin yok." |
 | 409 | Sunucunun ProblemDetails `detail` / `title` mesajı |
+
+### HTTPS (gerçek kullanım)
+
+- Backend: Development dışında HSTS ve HTTPS yönlendirmesi açıktır; oturum
+  çerezi `CookieSecurePolicy.Always` ile yalnızca HTTPS üzerinden
+  gönderilir. Geliştirmede (`http` profili, port 5038) emülatörün
+  bağlanabilmesi için istek türüne göre ayarlanır.
+- Mobil: Yayın (release) sürümünde `API_BASE_URL` `https://` ile
+  başlamalıdır; aksi hâlde `ApiAyarlari.adresiDogrula` uygulama açılırken
+  hata verir. Android `network_security_config.xml` düz HTTP'ye yalnızca
+  `10.0.2.2`, `localhost` ve `127.0.0.1` için izin verir; iOS ATS yalnızca
+  yerel ağa (`NSAllowsLocalNetworking`) izin verir.
 
 ### Oturum bilgisinin saklanması (flutter_secure_storage değerlendirmesi)
 
@@ -126,9 +163,10 @@ Yeni kayıt olan kullanıcının listesi boş gelir.
 | DELETE | `/api/categories/{id}` | Admin + antiforgery | 204 / 403 / 404 / 409 (kategoride kıyafet var) |
 
 Gövde: `{ "name": "Çanta" }`. Ad değişince o kategorideki kıyafetlerin
-`Category` metni de güncellenir. Mobil form önce `/api/categories` adresini
-dener; eski bir backend'de 404 gelirse tohum verisindeki 5 kategoriyi
-kullanır.
+`Category` metni de güncellenir. Mobil form `/api/categories` listesini
+esas alır: boş liste gelirse sabit kategorilere dönülmez, "Henüz kategori
+tanımlanmamış" uyarısı gösterilir. Yalnızca kategori API'si olmayan eski
+bir backend'de (404) tohum verisindeki 5 kategori kullanılır.
 
 ## Uç noktalar
 
@@ -163,7 +201,17 @@ reddederse (`errors` alanı olmayan 400) yeni anahtarla bir kez daha denenir.
 }
 ```
 
-Kategori adı gönderilmez, sunucu `categoryId` ile bulur. Düzenlemede
+Kategori adı gönderilmez, sunucu `categoryId` ile bulur.
+
+**Görsel sahiplik doğrulaması (6. hafta):** Yerel bir fotoğraf adresi
+(`/uploads/clothing/{kullanıcı}/...`) yalnızca kıyafetin sahibinin
+klasöründeki ve sunucuda gerçekten bulunan bir dosyayı gösterebilir
+(Admin başka bir kullanıcının kaydını düzenlerken de sahip esas alınır).
+Değiştirilmeyen mevcut adres ve harici `http`/`https` adresleri kabul
+edilir. Aksi hâlde 400 ve `errors.ImageUrl`: "Bu görsel adresi
+kullanılamaz. Fotoğrafı uygulamadan yükleyiniz." Mobil uygulama
+fotoğrafları yalnızca yükleme uç noktasıyla eklediği için bu kurala
+takılmaz. Düzenlemede
 `imageUrl` sunucunun sakladığı göreli biçimde (`/uploads/...`) geri
 gönderilir.
 
@@ -244,7 +292,7 @@ profilinden alınmıştır. Taban adreste gizli anahtar bulunmaz.
   `http://localhost:5038` adresini dinliyor. `https` profiliyle
   çalıştırılırsa HTTP istekleri 7174'e yönlendirilir, bu yüzden mobil test
   için `http` profili kullanılmalı.
-- [x] **Mobil giriş nasıl yapılacak?** Ayrı bir token uç noktası yok. Mobil
-  uygulama `/Account/Login` formunu antiforgery anahtarıyla gönderip oturum
-  çerezini kullanıyor. *Öneri:* İleride `POST /api/auth/login` gibi bir JSON
-  uç noktası eklenirse mobil tarafta yalnızca `OturumServisi` değişir.
+- [x] **Mobil giriş nasıl yapılacak?** 6. haftada JSON hesap API'si eklendi
+  (`POST /api/account/login`, `register`, `logout`). Mobil uygulama artık
+  HTML formu ayrıştırmıyor; oturum yine Identity çerezi. JWT bu plan
+  kapsamında gerekmediği için kullanılmadı.

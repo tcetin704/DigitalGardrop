@@ -92,8 +92,13 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Lax;
 
+    // 6. HAFTA: Gercek kullanimda (Development disi) oturum cerezi
+    // yalnizca HTTPS uzerinden gonderilir. Gelistirmede mobil emulator
+    // http://localhost:5038 ile calisabilsin diye istege gore ayarlanir.
     options.Cookie.SecurePolicy =
-        CookieSecurePolicy.SameAsRequest;
+        builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
 
     options.ExpireTimeSpan = TimeSpan.FromMinutes(60);
     options.SlidingExpiration = true;

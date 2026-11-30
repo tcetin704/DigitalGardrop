@@ -237,6 +237,34 @@ class _KiyafetFormSayfasiState extends State<KiyafetFormSayfasi> {
       return const Center(child: CircularProgressIndicator());
     }
 
+    // 6. HAFTA: Sunucuda henuz kategori yoksa form acilmaz.
+    if (kategoriler.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            key: const Key('formKategoriYok'),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.category_outlined, size: 48),
+              const SizedBox(height: 12),
+              const Text(
+                'Henüz kategori tanımlanmamış.\n'
+                'Kıyafet eklemek için bir yöneticinin önce kategori '
+                'eklemesi gerekir.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _kategorileriYukle,
+                child: const Text('Tekrar dene'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Form(

@@ -219,6 +219,19 @@ void main() {
       expect(liste.map((k) => k.name).toList(), ['Üst Giyim', 'Çanta']);
     });
 
+    test('sunucu boş liste dönerse sabit kategorilere dönülmez', () async {
+      final kurulum = _kur((istek) async => _json(<Object>[]));
+      expect(await kurulum.repo.kategorileriGetir(), isEmpty);
+    });
+
+    test('liste olmayan yanıt geçersiz veri hatası verir', () async {
+      final kurulum = _kur((istek) async => _json({'hata': true}));
+      await expectLater(
+        kurulum.repo.kategorileriGetir(),
+        _apiHatasi(ApiHataTuru.gecersizVeri),
+      );
+    });
+
     test('bağlantı hatası yutulmaz', () async {
       final kurulum = _kur(
         (istek) async => throw http.ClientException('kapalı', istek.url),

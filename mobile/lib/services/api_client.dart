@@ -19,7 +19,9 @@ import 'form_yardimcilari.dart';
 class ApiClient {
   ApiClient({http.Client? client, String? tabanAdres, Duration? zamanAsimi})
     : _client = client ?? http.Client(),
-      tabanAdres = tabanAdres ?? ApiAyarlari.tabanAdres,
+      tabanAdres = ApiAyarlari.adresiDogrula(
+        tabanAdres ?? ApiAyarlari.tabanAdres,
+      ),
       _zamanAsimi = zamanAsimi ?? ApiAyarlari.zamanAsimi;
 
   /// Web projesindeki Program.cs'de tanımlı oturum çerezinin adı.
@@ -93,6 +95,48 @@ class ApiClient {
     yol,
     dosya: (alanAdi: alanAdi, baytlar: baytlar, ad: dosyaAdi),
   );
+
+  /// 6. HAFTA: Oturum gerektirmeyen JSON POST (giriş ve kayıt).
+  /// Henüz oturum olmadığı için antiforgery anahtarı gönderilmez; sunucu
+  /// bu uç noktalarda yalnızca application/json kabul eder.
+  Future<Object?> postJsonOturumsuz(String yol, Object govde) async {
+    final adres = _adresOlustur(yol);
+    final yanit = await _gonder(
+      'POST',
+      adres,
+      basliklar: {
+        ..._apiBasliklari,
+        'Content-Type': 'application/json; charset=utf-8',
+      },
+      jsonGovde: govde,
+    );
+    _durumKodunuKontrolEt(yanit, adres);
+    if (_govdeyiOku(yanit).trim().isEmpty) {
+      return null;
+    }
+    return _jsonCoz(yanit, adres);
+  }
+
+  /// 6. HAFTA: Sunucu tarafında oturumu kapatır (POST [yol]) ve yerel
+  /// çerezleri siler. Sunucuya ulaşılamasa veya oturumun süresi zaten
+  /// dolmuşsa bile yerel oturum kapatılır; bu durumda "oturum süresi doldu"
+  /// bildirimi gönderilmez, çünkü kullanıcı zaten çıkış yapıyor.
+  Future<void> sunucudaOturumuKapat(String yol) async {
+    if (!oturumVar) {
+      oturumuKapat();
+      return;
+    }
+    final bildirim = oturumSuresiDoldu;
+    oturumSuresiDoldu = null;
+    try {
+      await _yazmaIstegi('POST', yol);
+    } on ApiException {
+      // Yerel oturum yine de kapatilir.
+    } finally {
+      oturumSuresiDoldu = bildirim;
+      oturumuKapat();
+    }
+  }
 
   /// Backend POST/PUT/DELETE'te [ValidateAntiForgeryToken] ister. Anahtar
   /// sunucu tarafından reddedilirse (doğrulama hatası olmayan 400) yeni
@@ -179,29 +223,6 @@ class ApiClient {
     return anahtar;
   }
 
-  /// HTML sayfası (giriş/kayıt formu) getirir.
-  Future<String> getHtml(String yol) async {
-    final adres = _adresOlustur(yol);
-    final yanit = await _gonder(
-      'GET',
-      adres,
-      basliklar: const {'Accept': 'text/html'},
-    );
-    _durumKodunuKontrolEt(yanit, adres);
-    return _govdeyiOku(yanit);
-  }
-
-  /// Form gönderir. Yönlendirmeler takip edilmez; yanıt olduğu gibi döner
-  /// (başarılı girişte sunucu 302 ile yönlendirir).
-  Future<http.Response> postForm(String yol, Map<String, String> alanlar) {
-    return _gonder(
-      'POST',
-      _adresOlustur(yol),
-      basliklar: const {'Accept': 'text/html'},
-      form: alanlar,
-    );
-  }
-
   /// Tam görsel adresini sunucunun sakladığı göreli biçime ("/uploads/...")
   /// geri çevirir. Düzenleme isteğinde görselin bozulmaması için kullanılır.
   String? goreliGorselAdresi(String? adres) {
@@ -241,13 +262,9 @@ class ApiClient {
     String metot,
     Uri adres, {
     Map<String, String> basliklar = const {},
-    Map<String, String>? form,
     Object? jsonGovde,
   }) async {
     final istek = http.Request(metot, adres)..headers.addAll(basliklar);
-    if (form != null) {
-      istek.bodyFields = form;
-    }
     if (jsonGovde != null) {
       istek.body = jsonEncode(jsonGovde);
     }
@@ -331,6 +348,7 @@ class ApiClient {
         durumKodu: kod,
         ayrinti: ayrinti,
         alanHatalari: _dogrulamaHatalari(yanit),
+        sunucuMesaji: _problemAciklamasi(yanit),
       );
     } else if (kod == 401 && oturumVar) {
       // 6. HAFTA: Oturum acikti ama sunucu artik kabul etmiyor (sure doldu).
@@ -346,12 +364,14 @@ class ApiClient {
         ApiHataTuru.yasak,
         durumKodu: kod,
         ayrinti: ayrinti,
+        sunucuMesaji: _problemAciklamasi(yanit),
       );
     } else if (kod == 401) {
       throw ApiException(
         ApiHataTuru.yetkisiz,
         durumKodu: kod,
         ayrinti: ayrinti,
+        sunucuMesaji: _problemAciklamasi(yanit),
       );
     } else if (kod == 409) {
       throw ApiException(
@@ -367,7 +387,13 @@ class ApiClient {
         ayrinti: ayrinti,
       );
     } else {
-      throw ApiException(ApiHataTuru.sunucu, durumKodu: kod, ayrinti: ayrinti);
+      // 423 (hesap kilitli) gibi diger kodlarin aciklamasi da saklanir.
+      throw ApiException(
+        ApiHataTuru.sunucu,
+        durumKodu: kod,
+        ayrinti: ayrinti,
+        sunucuMesaji: _problemAciklamasi(yanit),
+      );
     }
   }
 

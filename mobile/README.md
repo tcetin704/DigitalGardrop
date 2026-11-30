@@ -125,8 +125,8 @@ Database__Provider=Sqlite dotnet run --launch-profile http
 
 ### Sahte API (.NET kurulu değilse)
 
-`tool/mock_api_sunucu.dart`, gerçek backend'in giriş akışını ve JSON
-biçimini taklit eder. Hesaplar:
+`tool/mock_api_sunucu.dart`, gerçek backend'in JSON hesap API'sini ve
+veri biçimini taklit eder. Hesaplar:
 
 | Hesap | Parola | Rol |
 |---|---|---|
@@ -161,8 +161,8 @@ lib/
   services/api_ayarlari.dart         Taban adres ve zaman aşımı
   services/api_client.dart           HTTP istemcisi ve oturum çerezi
   services/api_exception.dart        Hata türleri ve kullanıcı mesajları
-  services/form_yardimcilari.dart    Antiforgery ve çerez ayrıştırma
-  services/oturum_servisi.dart       Giriş / kayıt / çıkış
+  services/form_yardimcilari.dart    Set-Cookie ayrıştırma
+  services/oturum_servisi.dart       JSON API ile giriş / kayıt / çıkış
   services/kiyafet_repository.dart   Veri kaynağı: Web API / yerel örnek
   services/yonetim_servisi.dart      Yönetici kategori işlemleri
   services/fotograf_secici.dart      Galeriden fotoğraf seçme (image_picker)
@@ -184,8 +184,8 @@ test/
   hafta2_dart_temelleri_test.dart    Tip dönüşümü, null safety, sınır durumları
   model_test.dart                    fromJson / toJson testleri
   api_client_test.dart               MockClient ile API, çerez, hata testleri
-  oturum_servisi_test.dart           Giriş / kayıt akışı testleri
-  form_yardimcilari_test.dart        Antiforgery, çerez ve form doğrulama
+  oturum_servisi_test.dart           JSON giriş / kayıt / çıkış testleri
+  form_yardimcilari_test.dart        Çerez ayrıştırma ve form doğrulama
   kiyafet_crud_test.dart             Ekleme / düzenleme / silme ve kategoriler
   hafta6_test.dart                   Hesap, roller, 401/403/409, yükleme
 tool/
@@ -239,8 +239,9 @@ docs/
 - **API katmanı:** `http` paketiyle `ApiClient` (adres, zaman aşımı, durum
   kodu, UTF-8 JSON çözme ayrı adımlar) ve `KiyafetRepository` arayüzü.
 - **Giriş / kayıt ekranları:** Web projesindeki hesapla giriş ve yeni
-  hesap oluşturma. Backend'in `/Account/Login` ve `/Account/Register`
-  formları antiforgery anahtarıyla gönderilir. Oturum çerezi
+  hesap oluşturma. 4. haftada backend'in `/Account/Login` ve
+  `/Account/Register` formları kullanılıyordu; 6. haftada JSON hesap
+  API'sine geçildi. Oturum çerezi
   (`DigitalGardrop.Identity`) saklanır ve API isteklerine eklenir. Form kuralları
   web ViewModel'leriyle aynıdır.
 - **Durumlar:** Yükleniyor, giriş gerekli (401), bağlantı / zaman aşımı /
@@ -300,9 +301,19 @@ docs/
   yalnızca yöneticiye görünen Yönetim sekmeleri. Uygulamada en az 6 ekran
   var: giriş, kayıt, ana sayfa, gardırop, detay, ekleme/düzenleme formu,
   profil, yönetim paneli, kategori yönetimi, içerik yönetimi.
-- **Hesap ve roller:** Giriş sonrası `GET /api/account/me` ile ad, e-posta,
-  roller ve `isAdmin` alınır (`models/hesap_bilgisi.dart`). Yönetim
-  sekmesi bu bilgiye göre gösterilir; asıl yetki kontrolü sunucudadır.
+- **Auth API entegrasyonu:** Giriş, kayıt ve çıkış HTML formları yerine
+  JSON uç noktalarıyla yapılır: `POST /api/account/login`,
+  `POST /api/account/register`, `POST /api/account/logout`
+  (`services/oturum_servisi.dart`). Hatalı bilgi (401) ve 5 hatalı denemede
+  kilitlenen hesap (423) sunucunun mesajıyla gösterilir; kayıt hataları
+  (kayıtlı e-posta, parola kuralları) alan alan listelenir.
+- **Sunucu taraflı çıkış:** Çıkışta sunucudaki oturum da kapatılır, eski
+  çerez bir daha kullanılamaz. Sunucuya ulaşılamasa bile telefondaki oturum
+  kapanır.
+- **Hesap ve roller:** Giriş yanıtında ve `GET /api/account/me` ile ad,
+  e-posta, roller ve `isAdmin` alınır (`models/hesap_bilgisi.dart`).
+  Yönetim sekmesi bu bilgiye göre gösterilir; asıl yetki kontrolü
+  sunucudadır.
 - **Profil ekranı:** Hesap bilgileri, rol etiketi, kategori ve mevsime göre
   gardırop özeti, onaylı çıkış.
 - **Yönetim paneli:** Kategori ekleme, yeniden adlandırma ve silme
@@ -318,18 +329,34 @@ docs/
   yüklenir. Tür (jpg, jpeg, png, webp) ve boyut (5 MB) web formuyla aynı
   kurallarla önceden denetlenir. iOS için `NSPhotoLibraryUsageDescription`
   izin metni eklendi.
+- **Görsel adresinde sahiplik doğrulaması:** Backend, yerel fotoğraf
+  adresinin (`/uploads/clothing/{kullanıcı}/...`) kıyafetin sahibine ait
+  ve sunucuda gerçekten var olan bir dosya olduğunu kontrol eder; başka
+  kullanıcının fotoğrafı bir kayda bağlanamaz.
+- **Kategoriler:** Sunucu boş liste dönerse sabit kategorilere dönülmez;
+  formda "Henüz kategori tanımlanmamış" uyarısı gösterilir. Sabit liste
+  yalnızca kategori API'si olmayan eski backend'de (404) kullanılır.
+- **HTTPS zorunluluğu:** Yayın (release) sürümünde API adresi `https://`
+  değilse uygulama başlamaz (`ApiAyarlari.adresiDogrula`). Geliştirmede
+  emülatör/simülatör yerel API'ye `http://` ile bağlanabilir. Backend'de
+  Development dışında oturum çerezi yalnızca HTTPS ile gönderilir; HSTS ve
+  HTTPS yönlendirmesi zaten açık.
 - **Oturum bilgisinin saklanması:** Oturum çerezi yalnızca bellekte tutulur,
   uygulama kapanınca tekrar giriş istenir. Backend çerezi kalıcı olmadığı
   ve 60 dakikalık kayan süreye sahip olduğu için `flutter_secure_storage`
   ile saklamak bu aşamada eklenmedi (değerlendirme `docs/api_sozlesmesi.md`
   içinde).
 - **Backend'e eklenen API'ler (web ekibinin onayıyla):** `AccountApiController`
-  (`/api/account/me`), `CategoriesApiController` (`/api/categories`),
-  kıyafet fotoğrafı yükleme uç noktası ve geliştirme ortamı için isteğe bağlı
-  yönetici tohumu (`SeedAdmin`).
-- **Sahte API:** Admin hesabı, roller, 403/409, kategori yönetimi ve
-  fotoğraf yükleme eklendi.
-- **Testler:** Hesap bilgisi, 401/403/409 eşlemesi, oturum süresi bildirimi,
+  (`login`, `register`, `logout`, `me`), `CategoriesApiController`
+  (`/api/categories`), kıyafet fotoğrafı yükleme uç noktası, görsel sahiplik
+  kontrolü ve geliştirme ortamı için isteğe bağlı yönetici tohumu
+  (`SeedAdmin`).
+- **Sahte API:** JSON giriş/kayıt/çıkış, hesap kilitleme, Admin hesabı,
+  roller, 403/409, kategori yönetimi, fotoğraf yükleme, görsel sahiplik
+  kuralı ve `kategorisiz` modu eklendi.
+- **Testler:** JSON giriş/kayıt/çıkış (401, 423, alan hataları, sunucu
+  taraflı çıkış), HTTPS kuralı, boş kategori, hesap bilgisi, 401/403/409
+  eşlemesi, oturum süresi bildirimi,
   multipart yükleme, yönetim servisi, form kuralları; giriş yönlendirmesi,
   alt menü, profil, çıkış, oturum süresi, yönetici sekmesi ve fotoğraf
   seçme ekran testleri.

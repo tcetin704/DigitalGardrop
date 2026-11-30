@@ -1,4 +1,5 @@
 
+using System.Globalization;
 using System.Security.Claims;
 using DigitalGardrop.Web.Data;
 using DigitalGardrop.Web.Models;
@@ -57,6 +58,48 @@ namespace DigitalGardrop.Web.Controllers
 
             return query;
         }
+
+        // 6. HAFTA: GORSEL ADRESI SAHIPLIK DOGRULAMASI
+        // Yerel fotograf adresi (/uploads/clothing/{kullanici}/...) yalnizca
+        // kiyafetin sahibinin klasorundeki ve sunucuda gercekten bulunan bir
+        // dosyayi gosterebilir. Boylece baska bir kullanicinin fotografi
+        // kendi kaydina baglanamaz. Bos adres ve harici http(s) adresleri
+        // bu kontrolden etkilenmez; degistirilmeyen mevcut adres korunur.
+        private bool IsImageUrlAllowed(
+            string? imageUrl,
+            int ownerId,
+            string? currentImageUrl = null)
+        {
+            if (string.IsNullOrEmpty(imageUrl) ||
+                !imageUrl.StartsWith("/", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            if (imageUrl == currentImageUrl)
+                return true;
+
+            string owner = ownerId.ToString(CultureInfo.InvariantCulture);
+            string prefix = $"/uploads/clothing/{owner}/";
+
+            if (!imageUrl.StartsWith(prefix, StringComparison.Ordinal))
+                return false;
+
+            // Dosya adi [ClothingImageUrl] kuralinda dogrulandi
+            // (klasor ayiraci veya ".." iceremez).
+            string webRoot = _environment.WebRootPath
+                ?? Path.Combine(_environment.ContentRootPath, "wwwroot");
+
+            string fullPath = Path.Combine(
+                webRoot, "uploads", "clothing", owner,
+                imageUrl[prefix.Length..]);
+
+            return System.IO.File.Exists(fullPath);
+        }
+
+        private const string ImageOwnershipError =
+            "Bu görsel adresi kullanılamaz. " +
+            "Fotoğrafı uygulamadan yükleyiniz.";
 
         // GET: /api/clothingitems/antiforgery-token
         [HttpGet("antiforgery-token")]
@@ -162,6 +205,16 @@ namespace DigitalGardrop.Web.Controllers
                 return ValidationProblem(ModelState);
             }
 
+            if (!IsImageUrlAllowed(model.ImageUrl, userId.Value))
+            {
+                ModelState.AddModelError(
+                    nameof(model.ImageUrl),
+                    ImageOwnershipError
+                );
+
+                return ValidationProblem(ModelState);
+            }
+
             var item = new ClothingItem
             {
                 Name = model.Name.Trim(),
@@ -224,6 +277,21 @@ namespace DigitalGardrop.Web.Controllers
                 ModelState.AddModelError(
                     nameof(model.CategoryId),
                     "Geçerli bir kategori seçiniz."
+                );
+
+                return ValidationProblem(ModelState);
+            }
+
+            // Fotograf kiyafetin sahibine ait olmali (Admin baskasinin
+            // kiyafetini duzenlerken de sahip degismez).
+            if (!IsImageUrlAllowed(
+                    model.ImageUrl,
+                    item.UserId ?? userId.Value,
+                    item.ImageUrl))
+            {
+                ModelState.AddModelError(
+                    nameof(model.ImageUrl),
+                    ImageOwnershipError
                 );
 
                 return ValidationProblem(ModelState);
