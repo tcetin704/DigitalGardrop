@@ -29,6 +29,8 @@ class ApiClient {
   final String tabanAdres;
   final Duration _zamanAsimi;
 
+  static const Duration _yuklemeZamanAsimi = Duration(seconds: 30);
+
   /// Çerez adı -> değeri.
   final Map<String, String> _cerezler = {};
 
@@ -48,6 +50,10 @@ class ApiClient {
 
   /// Sunucudan oturum çerezi alınmış mı?
   bool get oturumVar => _cerezler.containsKey(oturumCerezAdi);
+
+  /// 6. HAFTA: Oturum açıkken sunucu 401 dönerse (çerezin süresi dolduysa)
+  /// çağrılır. Uygulama bu bildirimle kullanıcıyı giriş ekranına yönlendirir.
+  void Function()? oturumSuresiDoldu;
 
   /// Saklanan tüm çerezleri siler (çıkış yap).
   void oturumuKapat() {
@@ -76,15 +82,44 @@ class ApiClient {
   /// DELETE isteği; başarılıysa gövde boştur (204).
   Future<void> deleteIstegi(String yol) => _yazmaIstegi('DELETE', yol);
 
+  /// 6. HAFTA: Dosyayı multipart/form-data ile POST eder (fotoğraf yükleme).
+  Future<Object?> postDosya(
+    String yol, {
+    required String alanAdi,
+    required List<int> baytlar,
+    required String dosyaAdi,
+  }) => _yazmaIstegi(
+    'POST',
+    yol,
+    dosya: (alanAdi: alanAdi, baytlar: baytlar, ad: dosyaAdi),
+  );
+
   /// Backend POST/PUT/DELETE'te [ValidateAntiForgeryToken] ister. Anahtar
   /// sunucu tarafından reddedilirse (doğrulama hatası olmayan 400) yeni
   /// anahtarla bir kez daha denenir.
-  Future<Object?> _yazmaIstegi(String metot, String yol, {Object? govde}) async {
+  Future<Object?> _yazmaIstegi(
+    String metot,
+    String yol, {
+    Object? govde,
+    _Dosya? dosya,
+  }) async {
     final adres = _adresOlustur(yol);
-    var yanit = await _yazmaIsteginiGonder(metot, adres, govde, yenile: false);
+    var yanit = await _yazmaIsteginiGonder(
+      metot,
+      adres,
+      govde,
+      dosya,
+      yenile: false,
+    );
 
     if (yanit.statusCode == 400 && _dogrulamaHatalari(yanit).isEmpty) {
-      yanit = await _yazmaIsteginiGonder(metot, adres, govde, yenile: true);
+      yanit = await _yazmaIsteginiGonder(
+        metot,
+        adres,
+        govde,
+        dosya,
+        yenile: true,
+      );
     }
 
     _durumKodunuKontrolEt(yanit, adres);
@@ -97,10 +132,24 @@ class ApiClient {
   Future<http.Response> _yazmaIsteginiGonder(
     String metot,
     Uri adres,
-    Object? govde, {
+    Object? govde,
+    _Dosya? dosya, {
     required bool yenile,
   }) async {
     final anahtar = await _antiforgeryAnahtariAl(yenile: yenile);
+    if (dosya != null) {
+      final istek = http.MultipartRequest(metot, adres)
+        ..headers.addAll({..._apiBasliklari, antiforgeryBaslikAdi: anahtar})
+        ..files.add(
+          http.MultipartFile.fromBytes(
+            dosya.alanAdi,
+            dosya.baytlar,
+            filename: dosya.ad,
+          ),
+        );
+      // Fotograf yuklemesi daha uzun surebilir.
+      return _istekGonder(istek, adres, zamanAsimi: _yuklemeZamanAsimi);
+    }
     return _gonder(
       metot,
       adres,
@@ -195,22 +244,32 @@ class ApiClient {
     Map<String, String>? form,
     Object? jsonGovde,
   }) async {
-    final istek = http.Request(metot, adres)
-      ..followRedirects = false
-      ..headers.addAll(basliklar);
-    if (_cerezler.isNotEmpty) {
-      istek.headers['Cookie'] = _cerezBasligi();
-    }
+    final istek = http.Request(metot, adres)..headers.addAll(basliklar);
     if (form != null) {
       istek.bodyFields = form;
     }
     if (jsonGovde != null) {
       istek.body = jsonEncode(jsonGovde);
     }
+    return _istekGonder(istek, adres);
+  }
+
+  /// Tüm istekler için ortak adım: çerezleri ekle, yönlendirmeyi takip etme,
+  /// zaman aşımıyla gönder, gelen çerezleri sakla, hataları çevir.
+  Future<http.Response> _istekGonder(
+    http.BaseRequest istek,
+    Uri adres, {
+    Duration? zamanAsimi,
+  }) async {
+    final sure = zamanAsimi ?? _zamanAsimi;
+    istek.followRedirects = false;
+    if (_cerezler.isNotEmpty) {
+      istek.headers['Cookie'] = _cerezBasligi();
+    }
 
     try {
-      final akis = await _client.send(istek).timeout(_zamanAsimi);
-      final yanit = await http.Response.fromStream(akis).timeout(_zamanAsimi);
+      final akis = await _client.send(istek).timeout(sure);
+      final yanit = await http.Response.fromStream(akis).timeout(sure);
       _cerezleriKaydet(yanit);
       return yanit;
     } on TimeoutException {
@@ -273,11 +332,33 @@ class ApiClient {
         ayrinti: ayrinti,
         alanHatalari: _dogrulamaHatalari(yanit),
       );
-    } else if (kod == 401 || kod == 403) {
+    } else if (kod == 401 && oturumVar) {
+      // 6. HAFTA: Oturum acikti ama sunucu artik kabul etmiyor (sure doldu).
+      oturumuKapat();
+      oturumSuresiDoldu?.call();
+      throw ApiException(
+        ApiHataTuru.oturumSuresiDoldu,
+        durumKodu: kod,
+        ayrinti: ayrinti,
+      );
+    } else if (kod == 403) {
+      throw ApiException(
+        ApiHataTuru.yasak,
+        durumKodu: kod,
+        ayrinti: ayrinti,
+      );
+    } else if (kod == 401) {
       throw ApiException(
         ApiHataTuru.yetkisiz,
         durumKodu: kod,
         ayrinti: ayrinti,
+      );
+    } else if (kod == 409) {
+      throw ApiException(
+        ApiHataTuru.cakisma,
+        durumKodu: kod,
+        ayrinti: ayrinti,
+        sunucuMesaji: _problemAciklamasi(yanit),
       );
     } else if (kod == 404) {
       throw ApiException(
@@ -309,6 +390,22 @@ class ApiClient {
     }
   }
 
+  /// ProblemDetails yanıtındaki "detail" (yoksa "title") metni.
+  String? _problemAciklamasi(http.Response yanit) {
+    try {
+      final json = jsonDecode(_govdeyiOku(yanit));
+      if (json is Map) {
+        final aciklama = json['detail'] ?? json['title'];
+        if (aciklama is String && aciklama.trim().isNotEmpty) {
+          return aciklama.trim();
+        }
+      }
+    } on FormatException {
+      return null;
+    }
+    return null;
+  }
+
   String _govdeyiOku(http.Response yanit) =>
       // Turkce karakterlerin dogru gorunmesi icin govde UTF-8 olarak cozulur.
       utf8.decode(yanit.bodyBytes, allowMalformed: true);
@@ -338,3 +435,6 @@ class ApiClient {
   /// Uygulama kapanırken bağlantıları serbest bırakır.
   void kapat() => _client.close();
 }
+
+/// Yüklenecek dosya bilgisi.
+typedef _Dosya = ({String alanAdi, List<int> baytlar, String ad});

@@ -34,6 +34,16 @@ abstract class KiyafetRepository {
   Future<void> kiyafetSil(int id) =>
       throw UnsupportedError('$kaynakAdi silme desteklemiyor.');
 
+  /// 6. HAFTA: Fotoğraf yükleme destekleniyor mu?
+  bool get fotografYuklenebilir => false;
+
+  /// 6. HAFTA: Kıyafete fotoğraf yükler; güncel kaydı döndürür.
+  Future<ClothingItem> fotografYukle(
+    int id,
+    List<int> baytlar,
+    String dosyaAdi,
+  ) => throw UnsupportedError('$kaynakAdi fotoğraf yüklemeyi desteklemiyor.');
+
   /// Form için kategori listesi.
   Future<List<Category>> kategorileriGetir() async => varsayilanKategoriler;
 
@@ -87,8 +97,28 @@ class ApiKiyafetRepository extends KiyafetRepository {
   @override
   Future<void> kiyafetSil(int id) => _api.deleteIstegi('$_yol/$id');
 
-  /// Backend'de /api/categories henüz yok. Uç nokta eklendiğinde bu metot
-  /// gerçek listeyi kullanır; yoksa (404) tohum verisindeki kategorilere döner.
+  @override
+  bool get fotografYuklenebilir => true;
+
+  /// 6. HAFTA: POST /api/clothingitems/{id}/image (multipart, alan: file)
+  @override
+  Future<ClothingItem> fotografYukle(
+    int id,
+    List<int> baytlar,
+    String dosyaAdi,
+  ) async {
+    return _tekKiyafetCoz(
+      await _api.postDosya(
+        '$_yol/$id/image',
+        alanAdi: 'file',
+        baytlar: baytlar,
+        dosyaAdi: dosyaAdi,
+      ),
+    );
+  }
+
+  /// 6. HAFTA: Backend'e eklenen /api/categories listesi kullanılır. Backend
+  /// eski sürümdeyse (404) tohum verisindeki kategorilere döner.
   @override
   Future<List<Category>> kategorileriGetir() async {
     try {

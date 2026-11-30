@@ -6,22 +6,36 @@ import '../models/category.dart';
 import '../models/clothing_item.dart';
 import '../models/kiyafet_form_verisi.dart';
 import '../services/api_exception.dart';
+import '../services/fotograf_secici.dart';
 import '../services/kiyafet_repository.dart';
+
+/// Form başarıyla kaydedildiğinde dönen sonuç.
+class KiyafetFormSonucu {
+  const KiyafetFormSonucu({required this.mesaj});
+
+  /// Kullanıcıya gösterilecek mesaj (ör. "Kıyafet eklendi.").
+  final String mesaj;
+}
 
 /// 5. HAFTA: Kıyafet ekleme ve düzenleme formu.
 ///
 /// [kiyafet] verilirse düzenleme, verilmezse ekleme yapılır. Kayıt başarılı
-/// olunca ekran `true` sonucuyla kapanır; liste ancak sunucu onayından sonra
-/// yenilenir (iyimser olmayan güncelleme).
+/// olunca ekran [KiyafetFormSonucu] ile kapanır; liste ancak sunucu
+/// onayından sonra yenilenir (iyimser olmayan güncelleme).
+/// 6. HAFTA: Kaynak destekliyorsa fotoğraf seçilip kayıttan sonra yüklenir.
 class KiyafetFormSayfasi extends StatefulWidget {
   const KiyafetFormSayfasi({
     super.key,
     required this.repository,
     this.kiyafet,
+    this.fotografSecici = galeridenFotografSec,
   });
 
   final KiyafetRepository repository;
   final ClothingItem? kiyafet;
+
+  /// 6. HAFTA: Galeriden fotoğraf seçme (testlerde sahtesi verilir).
+  final FotografSecici fotografSecici;
 
   bool get duzenleme => kiyafet != null;
 
@@ -43,6 +57,9 @@ class _KiyafetFormSayfasiState extends State<KiyafetFormSayfasi> {
 
   bool _kaydediliyor = false;
   ApiException? _kayitHatasi;
+
+  SecilenFotograf? _secilenFotograf;
+  String? _fotografHatasi;
 
   @override
   void initState() {
@@ -102,6 +119,22 @@ class _KiyafetFormSayfasiState extends State<KiyafetFormSayfasi> {
     return null;
   }
 
+  /// 6. HAFTA: Galeriden fotoğraf seçer ve web kurallarına göre doğrular.
+  Future<void> _fotografSec() async {
+    try {
+      final fotograf = await widget.fotografSecici();
+      if (fotograf == null || !mounted) return;
+      final hata = fotografDogrula(fotograf.ad, fotograf.baytlar.length);
+      setState(() {
+        _fotografHatasi = hata;
+        _secilenFotograf = hata == null ? fotograf : null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _fotografHatasi = 'Fotoğraf seçilemedi.');
+    }
+  }
+
   Future<void> _kaydet() async {
     setState(() => _kayitHatasi = null);
     if (_kaydediliyor || !_formKey.currentState!.validate()) {
@@ -120,14 +153,33 @@ class _KiyafetFormSayfasiState extends State<KiyafetFormSayfasi> {
 
     setState(() => _kaydediliyor = true);
     try {
-      final kiyafet = widget.kiyafet;
-      if (kiyafet == null) {
-        await widget.repository.kiyafetEkle(veri);
+      final mevcut = widget.kiyafet;
+      final int id;
+      if (mevcut == null) {
+        id = (await widget.repository.kiyafetEkle(veri)).id;
       } else {
-        await widget.repository.kiyafetGuncelle(kiyafet.id, veri);
+        await widget.repository.kiyafetGuncelle(mevcut.id, veri);
+        id = mevcut.id;
       }
+      var mesaj = mevcut == null ? 'Kıyafet eklendi.' : 'Kıyafet güncellendi.';
+
+      // 6. HAFTA: Kayit sunucuda olustuktan sonra fotograf yuklenir.
+      final fotograf = _secilenFotograf;
+      if (fotograf != null) {
+        try {
+          await widget.repository.fotografYukle(
+            id,
+            fotograf.baytlar,
+            fotograf.ad,
+          );
+        } on ApiException catch (hata) {
+          mesaj = 'Kıyafet kaydedildi ancak fotoğraf yüklenemedi: '
+              '${hata.kullaniciMesaji}';
+        }
+      }
+
       if (!mounted) return;
-      Navigator.pop(context, true);
+      Navigator.pop(context, KiyafetFormSonucu(mesaj: mesaj));
     } on ApiException catch (hata) {
       if (!mounted) return;
       setState(() => _kayitHatasi = hata);
@@ -268,7 +320,15 @@ class _KiyafetFormSayfasiState extends State<KiyafetFormSayfasi> {
               onChanged: (deger) => setState(() => _stil = deger),
               validator: (deger) => secimDogrula(deger, 'Stil'),
             ),
-            if (widget.kiyafet?.imageUrl != null) ...[
+            if (widget.repository.fotografYuklenebilir) ...[
+              const SizedBox(height: 16),
+              _FotografAlani(
+                secilen: _secilenFotograf,
+                mevcutAdres: widget.kiyafet?.imageUrl,
+                hata: _fotografHatasi,
+                onSec: _kaydediliyor ? null : _fotografSec,
+              ),
+            ] else if (widget.kiyafet?.imageUrl != null) ...[
               const SizedBox(height: 12),
               Text(
                 'Mevcut fotoğraf korunacak.',
@@ -295,6 +355,96 @@ class _KiyafetFormSayfasiState extends State<KiyafetFormSayfasi> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 6. HAFTA: Fotoğraf önizlemesi ve seçme düğmesi.
+class _FotografAlani extends StatelessWidget {
+  const _FotografAlani({
+    required this.secilen,
+    required this.mevcutAdres,
+    required this.hata,
+    required this.onSec,
+  });
+
+  final SecilenFotograf? secilen;
+  final String? mevcutAdres;
+  final String? hata;
+  final VoidCallback? onSec;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final yedek = Container(
+      width: 72,
+      height: 72,
+      color: tema.colorScheme.surfaceContainerHighest,
+      child: const Icon(Icons.image_outlined),
+    );
+
+    final Widget onizleme;
+    final secilenFotograf = secilen;
+    final adres = mevcutAdres;
+    if (secilenFotograf != null) {
+      onizleme = Image.memory(
+        secilenFotograf.baytlar,
+        key: const Key('formFotografOnizleme'),
+        width: 72,
+        height: 72,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => yedek,
+      );
+    } else if (adres != null && adres.isNotEmpty) {
+      onizleme = Image.network(
+        adres,
+        width: 72,
+        height: 72,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => yedek,
+      );
+    } else {
+      onizleme = yedek;
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(borderRadius: BorderRadius.circular(8), child: onizleme),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('formFotografSec'),
+                onPressed: onSec,
+                icon: const Icon(Icons.photo_library_outlined),
+                label: Text(
+                  secilenFotograf == null ? 'Fotoğraf seç' : 'Başka fotoğraf seç',
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                secilenFotograf != null
+                    ? 'Seçildi: ${secilenFotograf.ad} (kaydedince yüklenir)'
+                    : 'JPG, PNG veya WEBP, en fazla 5 MB',
+                style: tema.textTheme.bodySmall,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (hata != null)
+                Text(
+                  hata!,
+                  key: const Key('formFotografHatasi'),
+                  style: tema.textTheme.bodySmall?.copyWith(
+                    color: tema.colorScheme.error,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

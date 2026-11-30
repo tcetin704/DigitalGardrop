@@ -88,21 +88,21 @@ class _KiyafetDetaySayfasiState extends State<KiyafetDetaySayfasi> {
   /// sunucudan yeniden alır (GET /api/clothingitems/{id}).
   Future<void> _duzenle() async {
     final repository = widget.repository!;
-    final kaydedildi = await Navigator.push<bool>(
+    final sonuc = await Navigator.push<KiyafetFormSonucu>(
       context,
       MaterialPageRoute(
         builder: (_) =>
             KiyafetFormSayfasi(repository: repository, kiyafet: _kiyafet),
       ),
     );
-    if (kaydedildi != true || !mounted) return;
+    if (sonuc == null || !mounted) return;
 
     setState(() => _islemde = true);
     try {
       final guncel = await repository.kiyafetGetir(_kiyafet.id);
       if (!mounted) return;
       setState(() => _kiyafet = guncel);
-      _mesajGoster('Kıyafet güncellendi.');
+      _mesajGoster(sonuc.mesaj);
     } on ApiException catch (hata) {
       if (!mounted) return;
       _mesajGoster('Güncellendi, ancak yeniden yüklenemedi: '

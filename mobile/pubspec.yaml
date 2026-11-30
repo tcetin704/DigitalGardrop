@@ -38,6 +38,9 @@ dependencies:
   # 4. HAFTA: Web API istekleri icin
   http: ^1.2.0
 
+  # 6. HAFTA: Kiyafet fotografi secmek icin
+  image_picker: ^1.1.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

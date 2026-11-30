@@ -16,7 +16,12 @@ enum _YuklemeDurumu { yukleniyor, hazir, hata }
 
 /// Gardırobum ekranı: veriyi yükler, arama ve kategori filtresi uygular.
 class GardirobumSayfasi extends StatefulWidget {
-  const GardirobumSayfasi({super.key, this.repository, this.oturum});
+  const GardirobumSayfasi({
+    super.key,
+    this.repository,
+    this.oturum,
+    this.onCikis,
+  });
 
   /// Ana sayfadan Navigator.pushNamed ile açılırken kullanılan rota adı.
   static const String routeName = '/gardirobum';
@@ -27,6 +32,10 @@ class GardirobumSayfasi extends StatefulWidget {
 
   /// 4. HAFTA: Giriş/çıkış işlemleri. null ise giriş düğmeleri gösterilmez.
   final OturumServisi? oturum;
+
+  /// 6. HAFTA: Verilirse çıkış düğmesi uygulamanın genel çıkış akışını
+  /// (giriş ekranına dönüş) çalıştırır.
+  final VoidCallback? onCikis;
 
   @override
   State<GardirobumSayfasi> createState() => _GardirobumSayfasiState();
@@ -142,6 +151,11 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
   }
 
   void _cikisYap() {
+    final genelCikis = widget.onCikis;
+    if (genelCikis != null) {
+      genelCikis();
+      return;
+    }
     widget.oturum?.cikisYap();
     _kiyafetleriYukle();
   }
@@ -181,14 +195,14 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
 
   /// 5. HAFTA: Ekleme formunu açar; kayıt başarılıysa listeyi yeniler.
   Future<void> _kiyafetEkle() async {
-    final kaydedildi = await Navigator.push<bool>(
+    final sonuc = await Navigator.push<KiyafetFormSonucu>(
       context,
       MaterialPageRoute(
         builder: (_) => KiyafetFormSayfasi(repository: _repository),
       ),
     );
-    if (kaydedildi != true || !mounted) return;
-    _mesajGoster('Kıyafet eklendi.');
+    if (sonuc == null || !mounted) return;
+    _mesajGoster(sonuc.mesaj);
     await _kiyafetleriYukle(sessiz: true);
   }
 
@@ -240,7 +254,7 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
           hata: _hata!,
           tekrarDene: _kiyafetleriYukle,
           girisYap:
-              _hata!.tur == ApiHataTuru.yetkisiz && widget.oturum != null
+              _hata!.girisGerekli && widget.oturum != null
               ? _girisSayfasinaGit
               : null,
           ornekVeriyleDevamEt: _repository is OrnekVeriRepository
@@ -425,7 +439,7 @@ class _HataGorunumu extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              hata.tur == ApiHataTuru.yetkisiz
+              hata.girisGerekli
                   ? Icons.lock_outline
                   : hata.baglantiHatasiMi
                   ? Icons.wifi_off

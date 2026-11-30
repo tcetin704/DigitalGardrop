@@ -1,6 +1,9 @@
 # Mobil – Web API Sözleşmesi
 
-> **Durum (4. hafta, güncellendi):** Web ekibinin yazdığı
+> **Durum (6. hafta, güncellendi):** Hesap, kategori ve fotoğraf yükleme
+> uç noktaları eklendi.
+>
+> **Önceki durum (4. hafta):** Web ekibinin yazdığı
 > `ClothingItemsApiController` ve `AccountController` incelenerek bu belge
 > gerçek backend'e göre güncellendi. Flutter uygulaması SQL Server'a doğrudan
 > bağlanmaz, yalnızca bu REST API'yi kullanır.
@@ -29,6 +32,42 @@ Oturum çerezi 60 dakikalık kayan süreye sahiptir ve kalıcı değildir.
 Normal kullanıcı yalnızca kendi kıyafetlerini yönetebilir. Admin rolündeki kullanıcı tüm kıyafetleri yönetebilir.
 
 POST, PUT ve DELETE API işlemlerinde antiforgery token kullanılmalıdır.
+
+### Hesap bilgisi (6. hafta)
+
+`GET /api/account/me` (`[Authorize]`):
+
+```json
+{
+  "id": 1,
+  "displayName": "Can Özdüzen",
+  "email": "can@ornek.com",
+  "profileImageUrl": null,
+  "roles": ["User"],
+  "isAdmin": false
+}
+```
+
+Mobil uygulama Yönetim sekmesini `isAdmin` / `roles` bilgisine göre
+gösterir. Bu yalnızca arayüz kolaylığıdır; yetki kontrolü sunucudadır.
+
+### 401, 403 ve oturum süresi (6. hafta)
+
+| Durum | Mobil davranış |
+|---|---|
+| Oturum açıkken 401 | Oturum kapatılır, açık ekranlar kapanır, "Oturumunun süresi doldu" ile giriş ekranı |
+| Oturum yokken 401 / girişe 302 | "Giriş yapman gerekiyor" + Giriş yap |
+| 403 | "Bu işlem için yetkin yok." |
+| 409 | Sunucunun ProblemDetails `detail` / `title` mesajı |
+
+### Oturum bilgisinin saklanması (flutter_secure_storage değerlendirmesi)
+
+Oturum çerezi yalnızca bellekte tutulur. Backend çerezi kalıcı değildir ve
+60 dakikalık kayan süreye sahiptir; uygulama yeniden açıldığında kullanıcıdan
+tekrar giriş istenir. Bu yüzden 6. haftada `flutter_secure_storage`
+eklenmedi. "Beni hatırla" (kalıcı çerez) eklenirse çerez
+`flutter_secure_storage` (iOS Keychain, Android Keystore) ile saklanmalı,
+`SharedPreferences` gibi düz depolama kullanılmamalıdır.
 
 
 ## Kıyafet (ClothingItem)
@@ -75,13 +114,21 @@ Yeni kayıt olan kullanıcının listesi boş gelir.
 |------------|-----------|-----|
 | `id`       | `int`     | 1: Üst Giyim, 2: Alt Giyim, 3: Ayakkabı, 4: Dış Giyim, 5: Aksesuar |
 | `name`     | `String`  | Benzersiz |
+| `itemCount`| `int?`    | Kategorideki kıyafet sayısı (6. hafta) |
 
-Backend'de **`/api/categories` uç noktası yok**. Gardırobum ekranındaki
-kategori çipleri gelen kıyafetlerin `category` alanından üretilir
-(`filtreKategorileri`). 5. haftadaki ekleme/düzenleme formu önce
-`/api/categories` adresini dener. 404 gelirse veritabanı tohum verisindeki
-5 kategoriyi (`lib/data/secenekler.dart`) kullanır. Uç nokta eklendiğinde
-form otomatik olarak gerçek listeye geçer.
+6. haftada `CategoriesApiController` eklendi:
+
+| Metot | Yol | Yetki | Yanıt |
+|---|---|---|---|
+| GET | `/api/categories` | Giriş yapmış herkes | 200 + liste (`itemCount` ile) |
+| POST | `/api/categories` | Admin + antiforgery | 201 / 400 (ad 2–50 karakter, benzersiz) / 403 |
+| PUT | `/api/categories/{id}` | Admin + antiforgery | 204 / 400 / 403 / 404 |
+| DELETE | `/api/categories/{id}` | Admin + antiforgery | 204 / 403 / 404 / 409 (kategoride kıyafet var) |
+
+Gövde: `{ "name": "Çanta" }`. Ad değişince o kategorideki kıyafetlerin
+`Category` metni de güncellenir. Mobil form önce `/api/categories` adresini
+dener; eski bir backend'de 404 gelirse tohum verisindeki 5 kategoriyi
+kullanır.
 
 ## Uç noktalar
 
@@ -93,6 +140,9 @@ form otomatik olarak gerçek listeye geçer.
 | POST   | `/api/clothingitems`                    | 201 / 400       | Kıyafet ekleme (5. hafta) ✅ |
 | PUT    | `/api/clothingitems/{id}`               | 204 / 400 / 404 | Kıyafet düzenleme (5. hafta) ✅ |
 | DELETE | `/api/clothingitems/{id}`               | 204 / 404       | Kıyafet silme (5. hafta) ✅ |
+| POST   | `/api/clothingitems/{id}/image`         | 200 + kıyafet / 400 / 404 | Fotoğraf yükleme (6. hafta) ✅ |
+| GET    | `/api/account/me`                       | 200 / 401       | Profil ve rol (6. hafta) ✅ |
+| GET/POST/PUT/DELETE | `/api/categories`          | bkz. Kategori   | Yönetim paneli (6. hafta) ✅ |
 
 Hepsi `[Authorize]` ile korunur. POST, PUT ve DELETE
 `[ValidateAntiForgeryToken]` ister. Mobil uygulama anahtarı
@@ -139,21 +189,19 @@ Doğrulama hatası (400, ProblemDetails):
 Mobil formda aynı kurallar (`lib/logic/form_dogrulama.dart`) istek
 gönderilmeden önce de uygulanır.
 
-## Fotoğraf yükleme (image_picker değerlendirmesi)
+## Fotoğraf yükleme (6. hafta)
 
-- Web projesinde fotoğraf yükleme yalnızca MVC formunda
-  (`LocalImageStorage`, `/uploads/clothing/{kullanıcı}/...`) var.
-  `ClothingItemApiRequest` yalnızca `imageUrl` metni alıyor, dosya kabul eden
-  bir API uç noktası yok.
-- Mobilde fotoğraf seçmek için `image_picker` paketi uygun. Ancak seçilen
-  dosyayı gönderecek bir uç nokta olmadan kullanılamaz.
-- Gereken backend işi: `multipart/form-data` kabul eden, web formuyla aynı
-  boyut ve tür kontrollerini yapan bir uç nokta, ör.
-  `POST /api/clothingitems/{id}/image`. Ardından mobilde `image_picker`,
-  iOS `NSPhotoLibraryUsageDescription` / `NSCameraUsageDescription` izin
-  metinleri ve `http.MultipartRequest` eklenecek.
-- 5. haftada mobil uygulama mevcut fotoğrafları liste kartlarında ve
-  detayda gösterir, düzenlemede korur.
+- Uç nokta: `POST /api/clothingitems/{id}/image`, `multipart/form-data`,
+  dosya alanı adı `file`. `[Authorize]` ve antiforgery ister.
+- Sunucu web formundaki `LocalImageStorage` ile aynı kontrolleri yapar
+  (jpg, jpeg, png, webp; en fazla 5 MB), dosyayı
+  `/uploads/clothing/{sahip}/{rastgele}.{uzantı}` altına kaydeder, eski
+  fotoğrafı siler ve güncel kıyafet JSON'unu döner.
+- Mobil: `image_picker` ile galeriden seçilir (en fazla 1600 px, kalite 85),
+  formda önizlenir; kıyafet kaydedildikten sonra yüklenir. Yükleme başarısız
+  olursa kıyafet yine kaydedilir ve kullanıcıya bildirilir.
+- iOS `Info.plist`: `NSPhotoLibraryUsageDescription`. Android'de galeri
+  seçimi için ek izin gerekmez (sistem fotoğraf seçicisi).
 
 ## Geliştirme ortamında taban adres
 
@@ -178,7 +226,8 @@ profilinden alınmıştır. Taban adreste gizli anahtar bulunmaz.
 | `imageUrl` göreli | Taban adresle birleştirilir |
 | Sayı alanı metin olarak gelir (`"5"`) | Sayıya çevrilir |
 | Yanıt liste değil / geçersiz JSON | "Sunucudan gelen veri okunamadı" + Tekrar dene |
-| 401 veya giriş sayfasına 302 | "Giriş yapman gerekiyor" + **Giriş yap** |
+| 401 veya giriş sayfasına 302 | Oturum açıksa giriş ekranına dönülür, değilse "Giriş yapman gerekiyor" + **Giriş yap** |
+| 403 / 409 | Yetki / çakışma mesajı |
 | 404, 5xx | Duruma özel mesaj + Tekrar dene |
 | 8 sn içinde yanıt yok | Zaman aşımı mesajı + Tekrar dene |
 
@@ -188,11 +237,9 @@ profilinden alınmıştır. Taban adreste gizli anahtar bulunmaz.
   varsayılanıyla camelCase döner (`id`, `name`, `categoryId`...).
 - [x] **Liste yanıtında `category` adı da dönüyor mu?** Evet, hem `category`
   hem `categoryId` dönüyor.
-- [x] **`/api/categories` uç noktası eklenecek mi?** Şu an yok ve web
-  planında ayrı bir haftası tanımlı değil (teknoloji tablosunda "planlanan").
-  Gardırobum çipleri kategorileri kıyafet listesinden üretiyor. 5. hafta
-  formu önce `/api/categories` adresini deniyor, 404'te tohum verisindeki
-  5 kategoriyi kullanıyor.
+- [x] **`/api/categories` uç noktası eklenecek mi?** 6. haftada eklendi
+  (`CategoriesApiController`). Listeleme herkese, değişiklik yalnızca
+  Admin'e açık.
 - [x] **Geliştirmede HTTP (5038) açık mı?** Evet. `http` profili
   `http://localhost:5038` adresini dinliyor. `https` profiliyle
   çalıştırılırsa HTTP istekleri 7174'e yönlendirilir, bu yüzden mobil test

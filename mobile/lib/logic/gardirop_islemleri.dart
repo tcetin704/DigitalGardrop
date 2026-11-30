@@ -150,3 +150,24 @@ List<String> filtreKategorileri(
   final digerleri = mevcut.difference(bilinenSira.toSet()).toList()..sort();
   return [...bilinenler, ...digerleri];
 }
+
+// 6. HAFTA: PROFIL OZETI
+
+/// Kıyafetleri seçilen alana göre sayar; en çoktan en aza sıralı döner.
+/// Örn: `alanaGoreSay(liste, (k) => k.season)` -> {'Kış': 3, 'Yaz': 1}
+Map<String, int> alanaGoreSay(
+  List<ClothingItem> kiyafetler,
+  String Function(ClothingItem kiyafet) alan,
+) {
+  final sayilar = <String, int>{};
+  for (final kiyafet in kiyafetler) {
+    final anahtar = alan(kiyafet);
+    sayilar[anahtar] = (sayilar[anahtar] ?? 0) + 1;
+  }
+  final sirali = sayilar.entries.toList()
+    ..sort((a, b) {
+      final fark = b.value.compareTo(a.value);
+      return fark != 0 ? fark : a.key.compareTo(b.key);
+    });
+  return {for (final giris in sirali) giris.key: giris.value};
+}

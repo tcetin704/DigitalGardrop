@@ -111,3 +111,33 @@ String? kategoriDogrula(int? kategoriId) =>
 /// Açılır listeden (mevsim, stil) seçim yapılmış olmalı.
 String? secimDogrula(String? deger, String alanAdi) =>
     (deger == null || deger.isEmpty) ? '$alanAdi zorunludur.' : null;
+
+// 6. HAFTA: Kategori ve fotograf kurallari (web ile ayni)
+
+/// Kategori adı: zorunlu, 2–50 karakter (ClothingCategory modeli).
+String? kategoriAdiDogrula(String? deger) {
+  final ad = deger?.trim() ?? '';
+  if (ad.isEmpty) {
+    return 'Kategori adı zorunludur.';
+  }
+  if (ad.length < 2 || ad.length > 50) {
+    return 'Kategori adı 2–50 karakter olmalıdır.';
+  }
+  return null;
+}
+
+/// Web'deki LocalImageStorage sınırı: 5 MB.
+const int enBuyukFotografBoyutu = 5 * 1024 * 1024;
+
+/// Fotoğraf: JPG, JPEG, PNG veya WEBP; boş olmayan ve en fazla 5 MB.
+String? fotografDogrula(String dosyaAdi, int boyut) {
+  final nokta = dosyaAdi.lastIndexOf('.');
+  final uzanti = nokta < 0 ? '' : dosyaAdi.substring(nokta + 1).toLowerCase();
+  if (!const {'jpg', 'jpeg', 'png', 'webp'}.contains(uzanti)) {
+    return 'Yalnızca JPG, PNG ve WEBP fotoğrafları yükleyebilirsin.';
+  }
+  if (boyut <= 0 || boyut > enBuyukFotografBoyutu) {
+    return "Fotoğraf 5 MB'den küçük ve boş olmayan bir dosya olmalıdır.";
+  }
+  return null;
+}

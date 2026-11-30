@@ -168,6 +168,59 @@ if (useSqlite && app.Environment.IsDevelopment())
     }
 }
 
+// 6. HAFTA: GELISTIRME ICIN ISTEGE BAGLI YONETICI HESABI
+// Yonetici ekranlarini (web /Admin, mobil Yonetim sekmesi) denemek icin.
+// Yalnizca Development ortaminda ve ayar verilmisse calisir; sifre koda
+// yazilmaz. Ornek (Mac/Linux terminal):
+//   SeedAdmin__Email=admin@dijitalgardirop.com SeedAdmin__Password=Admin1234 \
+//   Database__Provider=Sqlite dotnet run --launch-profile http
+if (app.Environment.IsDevelopment())
+{
+    var seedEmail = builder.Configuration["SeedAdmin:Email"];
+    var seedPassword = builder.Configuration["SeedAdmin:Password"];
+
+    if (!string.IsNullOrWhiteSpace(seedEmail) &&
+        !string.IsNullOrWhiteSpace(seedPassword))
+    {
+        using var scope = app.Services.CreateScope();
+
+        var roleManager = scope.ServiceProvider
+            .GetRequiredService<RoleManager<IdentityRole<int>>>();
+        var userManager = scope.ServiceProvider
+            .GetRequiredService<UserManager<AppUser>>();
+
+        if (!await roleManager.RoleExistsAsync("Admin"))
+            await roleManager.CreateAsync(new IdentityRole<int>("Admin"));
+
+        var admin = await userManager.FindByEmailAsync(seedEmail);
+
+        if (admin == null)
+        {
+            admin = new AppUser
+            {
+                UserName = seedEmail,
+                Email = seedEmail,
+                DisplayName = "Yönetici",
+                Role = "Admin",
+                EmailConfirmed = true
+            };
+
+            var created = await userManager.CreateAsync(admin, seedPassword);
+
+            if (!created.Succeeded)
+            {
+                throw new InvalidOperationException(
+                    "Yonetici hesabi olusturulamadi: " +
+                    string.Join(", ", created.Errors.Select(e => e.Description))
+                );
+            }
+        }
+
+        if (!await userManager.IsInRoleAsync(admin, "Admin"))
+            await userManager.AddToRoleAsync(admin, "Admin");
+    }
+}
+
 // HATA YONETIMI
 if (!app.Environment.IsDevelopment())
 {

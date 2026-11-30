@@ -16,12 +16,26 @@ import 'package:digital_gardrop_mobile/services/api_client.dart';
 import 'package:digital_gardrop_mobile/services/api_exception.dart';
 import 'package:digital_gardrop_mobile/services/kiyafet_repository.dart';
 import 'package:digital_gardrop_mobile/services/oturum_servisi.dart';
+import 'package:digital_gardrop_mobile/services/yonetim_servisi.dart';
+import 'package:digital_gardrop_mobile/services/fotograf_secici.dart';
+import 'package:digital_gardrop_mobile/models/category.dart';
+import 'package:digital_gardrop_mobile/models/hesap_bilgisi.dart';
+import 'dart:typed_data';
 import 'package:digital_gardrop_mobile/widgets/kiyafet_karti.dart';
 
 void main() {
   testWidgets('Dijital Gardrop ana sayfa testi', (WidgetTester tester) async {
     // Uygulamayi baslat.
     await tester.pumpWidget(const DigitalGardropApp());
+
+    // 6. HAFTA: Oturum yokken acilis ekrani giris ekranidir.
+    expect(find.byKey(const Key('kokGirisEkrani')), findsOneWidget);
+
+    // Giris yapmadan ornek verilerle ana sayfaya gec.
+    final ornekVeri = find.byKey(const Key('ornekVeriModuButonu'));
+    await tester.ensureVisible(ornekVeri);
+    await tester.tap(ornekVeri);
+    await tester.pumpAndSettle();
 
     // Ana sayfa basligini kontrol et.
     expect(
@@ -41,8 +55,9 @@ void main() {
       findsOneWidget,
     );
 
-    // Ana sayfanin temel yapisini kontrol et.
-    expect(find.byType(Scaffold), findsOneWidget);
+    // Ana sayfanin temel yapisini kontrol et (alt menulu kabuk icinde).
+    expect(find.byType(Scaffold), findsWidgets);
+    expect(find.byKey(const Key('altMenu')), findsOneWidget);
   });
 
   // 3. HAFTA TESTLERI
@@ -51,10 +66,14 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
-      DigitalGardropApp(repository: OrnekVeriRepository()),
+      DigitalGardropApp(
+        repository: OrnekVeriRepository(),
+        oturum: _SahteOturum(girisYapilmis: true),
+      ),
     );
+    await tester.pumpAndSettle();
 
-    // Ana sayfadan Gardirobum ekranina gec.
+    // Ana sayfadan Gardirobum sekmesine gec.
     final buton = find.byKey(const Key('gardirobumButonu'));
     await tester.ensureVisible(buton);
     await tester.tap(buton);
@@ -73,8 +92,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('aramaAlani')), findsOneWidget);
 
-    // Bir geri daha: ana sayfa.
-    await tester.pageBack();
+    // 6. HAFTA: Alt menuden ana sayfaya don.
+    await tester.tap(find.byIcon(Icons.home_outlined));
     await tester.pumpAndSettle();
     expect(find.text('Gardırobuna Hoş Geldin!'), findsOneWidget);
   });
@@ -245,22 +264,31 @@ void main() {
 
   // 4. HAFTA EKLERI: giris / kayit ekranlari
 
-  testWidgets('Ana sayfadaki düğme giriş ekranını açar', (
+  testWidgets('Oturum yoksa açılışta giriş ekranı, giriş sonrası alt menü', (
     WidgetTester tester,
   ) async {
+    final oturum = _SahteOturum();
     await tester.pumpWidget(
-      DigitalGardropApp(
-        repository: OrnekVeriRepository(),
-        oturum: _SahteOturum(),
-      ),
+      DigitalGardropApp(repository: OrnekVeriRepository(), oturum: oturum),
     );
-
-    final buton = find.byKey(const Key('girisSayfasiButonu'));
-    await tester.ensureVisible(buton);
-    await tester.tap(buton);
     await tester.pumpAndSettle();
 
     expect(find.text('Dijital Gardırop hesabına giriş yap'), findsOneWidget);
+    expect(find.byKey(const Key('altMenu')), findsNothing);
+
+    await tester.enterText(
+      find.byKey(const Key('girisEposta')),
+      'demo@ornek.com',
+    );
+    await tester.enterText(find.byKey(const Key('girisSifre')), 'Demo1234!');
+    await _dokun(tester, const Key('girisButonu'));
+
+    expect(find.byKey(const Key('altMenu')), findsOneWidget);
+    expect(find.text('Gardırobuna Hoş Geldin!'), findsOneWidget);
+    // Giris yapilmisken ana sayfada giris dugmesi gorunmez.
+    expect(find.byKey(const Key('girisSayfasiButonu')), findsNothing);
+    // Normal kullanicida Yonetim sekmesi yoktur.
+    expect(find.text('Yönetim'), findsNothing);
   });
 
   testWidgets('Giriş formu boş gönderilince doğrulama mesajları çıkar', (
@@ -585,6 +613,182 @@ void main() {
     expect(find.byKey(const Key('kartGorseli')), findsOneWidget);
     expect(find.byType(CircleAvatar), findsWidgets);
   });
+
+  // 6. HAFTA TESTLERI: alt menu, profil, cikis, oturum suresi, yonetim, fotograf
+
+  testWidgets('Profil hesap bilgisini ve gardırop özetini gösterir', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      DigitalGardropApp(
+        repository: OrnekVeriRepository(),
+        oturum: _SahteOturum(girisYapilmis: true),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.person_outline));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Can Özdüzen'), findsOneWidget);
+    expect(find.text('can@ornek.com'), findsOneWidget);
+    expect(find.text('Kullanıcı'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('ozetToplam')),
+        matching: find.text('10'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Kategorilere göre'), findsOneWidget);
+  });
+
+  testWidgets('Profilden çıkış yapınca giriş ekranına dönülür', (
+    WidgetTester tester,
+  ) async {
+    final oturum = _SahteOturum(girisYapilmis: true);
+    await tester.pumpWidget(
+      DigitalGardropApp(repository: OrnekVeriRepository(), oturum: oturum),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.person_outline));
+    await tester.pumpAndSettle();
+    await _dokun(tester, const Key('cikisYapButonu'));
+    await tester.tap(find.byKey(const Key('cikisOnay')));
+    await tester.pumpAndSettle();
+
+    expect(oturum.girisYapildi, isFalse);
+    expect(find.byKey(const Key('kokGirisEkrani')), findsOneWidget);
+    expect(find.text('Çıkış yapıldı.'), findsOneWidget);
+    expect(find.byKey(const Key('altMenu')), findsNothing);
+  });
+
+  testWidgets('Oturum süresi dolunca açık ekranlar kapanır, giriş istenir', (
+    WidgetTester tester,
+  ) async {
+    final oturum = _SahteOturum(girisYapilmis: true);
+    await tester.pumpWidget(
+      DigitalGardropApp(repository: OrnekVeriRepository(), oturum: oturum),
+    );
+    await tester.pumpAndSettle();
+
+    // Gardirop sekmesinde bir detay ekrani acik.
+    await tester.tap(find.byIcon(Icons.checkroom_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mavi Kot Pantolon'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kıyafet Detayı'), findsOneWidget);
+
+    // Sunucu 401 dondu (ApiClient bildirimi).
+    oturum.sureDolduBildirimi!();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kıyafet Detayı'), findsNothing);
+    expect(find.byKey(const Key('kokGirisEkrani')), findsOneWidget);
+    expect(find.textContaining('Oturumunun süresi doldu'), findsOneWidget);
+  });
+
+  testWidgets('Yönetici sekmesi yalnızca Admin hesabında görünür', (
+    WidgetTester tester,
+  ) async {
+    final yonetim = _SahteYonetim();
+    await tester.pumpWidget(
+      DigitalGardropApp(
+        repository: OrnekVeriRepository(),
+        oturum: _SahteOturum(girisYapilmis: true, yonetici: true),
+        yonetim: yonetim,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Yönetim'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.admin_panel_settings_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('kategoriYonetimiKarti')));
+    await tester.pumpAndSettle();
+
+    // Liste ve kiyafet sayilari.
+    expect(find.text('Kategori Yönetimi'), findsOneWidget);
+    expect(find.text('Üst Giyim'), findsOneWidget);
+    expect(find.text('3 kıyafet'), findsOneWidget);
+
+    // Ekleme: once dogrulama, sonra kayit.
+    await tester.tap(find.byKey(const Key('kategoriEkleButonu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('kategoriAdiKaydet')));
+    await tester.pump();
+    expect(find.text('Kategori adı zorunludur.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('kategoriAdiAlani')), 'Çanta');
+    await tester.tap(find.byKey(const Key('kategoriAdiKaydet')));
+    await tester.pumpAndSettle();
+    expect(find.text('Kategori eklendi.'), findsOneWidget);
+    expect(find.text('Çanta'), findsOneWidget);
+
+    // Kiyafeti olan kategori silinemez: sunucunun 409 mesaji gosterilir.
+    await tester.tap(find.byKey(const Key('kategoriSil1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('kategoriSilOnay')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Bu kategoride kıyafet bulunduğu için silinemez.'),
+      findsOneWidget,
+    );
+    expect(find.text('Üst Giyim'), findsOneWidget);
+  });
+
+  testWidgets('Formda fotoğraf seçilir ve kayıttan sonra yüklenir', (
+    WidgetTester tester,
+  ) async {
+    final repo = _FotografliRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: KiyafetFormSayfasi(
+          repository: repo,
+          fotografSecici: () async => SecilenFotograf(
+            baytlar: Uint8List.fromList([1, 2, 3]),
+            ad: 'kazak.jpg',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await _dokun(tester, const Key('formFotografSec'));
+    expect(find.byKey(const Key('formFotografOnizleme')), findsOneWidget);
+    expect(find.textContaining('kazak.jpg'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('formAd')), 'Yeşil Kazak');
+    await _sec(tester, const Key('formKategori'), 'Üst Giyim');
+    await tester.enterText(find.byKey(const Key('formRenk')), 'Yeşil');
+    await _sec(tester, const Key('formMevsim'), 'Kış');
+    await _sec(tester, const Key('formStil'), 'Günlük');
+    await _dokun(tester, const Key('formKaydet'));
+
+    expect(repo.yuklenenler, ['kazak.jpg']);
+    expect((await repo.kiyafetleriGetir()).single.name, 'Yeşil Kazak');
+  });
+
+  testWidgets('Desteklenmeyen fotoğraf türü reddedilir', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: KiyafetFormSayfasi(
+          repository: _FotografliRepository(),
+          fotografSecici: () async => SecilenFotograf(
+            baytlar: Uint8List.fromList([1, 2, 3]),
+            ad: 'animasyon.gif',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await _dokun(tester, const Key('formFotografSec'));
+    expect(find.byKey(const Key('formFotografHatasi')), findsOneWidget);
+    expect(find.byKey(const Key('formFotografOnizleme')), findsNothing);
+  });
 }
 
 /// Görünür hâle getirip dokunur ve animasyonların bitmesini bekler.
@@ -651,20 +855,104 @@ class _ReddedenRepository extends OrnekVeriRepository {
   }
 }
 
+/// Bellekte çalışan sahte yönetim servisi; kıyafeti olan kategori 409 verir.
+class _SahteYonetim extends YonetimServisi {
+  _SahteYonetim()
+    : super(ApiClient(client: MockClient((_) async => http.Response('', 500))));
+
+  final List<Category> _kategoriler = [
+    const Category(id: 1, name: 'Üst Giyim', kiyafetSayisi: 3),
+    const Category(id: 6, name: 'Boş Kategori', kiyafetSayisi: 0),
+  ];
+
+  @override
+  Future<List<Category>> kategorileriGetir() async => List.of(_kategoriler);
+
+  @override
+  Future<Category> kategoriEkle(String ad) async {
+    final yeni = Category(id: 10 + _kategoriler.length, name: ad, kiyafetSayisi: 0);
+    _kategoriler.add(yeni);
+    return yeni;
+  }
+
+  @override
+  Future<void> kategoriGuncelle(int id, String ad) async {}
+
+  @override
+  Future<void> kategoriSil(int id) async {
+    final kategori = _kategoriler.firstWhere((k) => k.id == id);
+    if ((kategori.kiyafetSayisi ?? 0) > 0) {
+      throw const ApiException(
+        ApiHataTuru.cakisma,
+        durumKodu: 409,
+        sunucuMesaji: 'Bu kategoride kıyafet bulunduğu için silinemez.',
+      );
+    }
+    _kategoriler.remove(kategori);
+  }
+}
+
+/// Fotoğraf yüklemeyi destekleyen ve yüklenen dosya adlarını kaydeden kaynak.
+class _FotografliRepository extends OrnekVeriRepository {
+  _FotografliRepository() : super(kiyafetler: const []);
+
+  final List<String> yuklenenler = [];
+
+  @override
+  bool get fotografYuklenebilir => true;
+
+  @override
+  Future<ClothingItem> fotografYukle(
+    int id,
+    List<int> baytlar,
+    String dosyaAdi,
+  ) async {
+    yuklenenler.add(dosyaAdi);
+    return kiyafetGetir(id);
+  }
+}
+
 /// Testlerde sunucuya gitmeyen sahte oturum servisi.
 class _SahteOturum extends OturumServisi {
-  _SahteOturum({this.girisHatasi})
-    : super(
-        ApiClient(client: MockClient((_) async => http.Response('', 500))),
-      );
+  _SahteOturum({
+    this.girisHatasi,
+    bool girisYapilmis = false,
+    this.yonetici = false,
+  }) : _girisYapildi = girisYapilmis,
+       super(
+         ApiClient(client: MockClient((_) async => http.Response('', 500))),
+       );
 
   final ApiException? girisHatasi;
-  bool _girisYapildi = false;
+  final bool yonetici;
+  bool _girisYapildi;
   int girisCagrisi = 0;
   int kayitCagrisi = 0;
 
+  /// Uygulamanın verdiği "oturum süresi doldu" bildirimi.
+  void Function()? sureDolduBildirimi;
+
   @override
   bool get girisYapildi => _girisYapildi;
+
+  @override
+  HesapBilgisi? get hesap => null;
+
+  @override
+  Future<HesapBilgisi> hesapBilgisiniGetir() async => HesapBilgisi(
+    id: yonetici ? 2 : 1,
+    ad: yonetici ? 'Yönetici Hesap' : 'Can Özdüzen',
+    eposta: yonetici ? 'admin@ornek.com' : 'can@ornek.com',
+    roller: [yonetici ? 'Admin' : 'User'],
+  );
+
+  @override
+  void oturumSuresiDolunca(void Function() bildirim) {
+    sureDolduBildirimi = () {
+      _girisYapildi = false;
+      bildirim();
+    };
+  }
 
   @override
   Future<void> girisYap({

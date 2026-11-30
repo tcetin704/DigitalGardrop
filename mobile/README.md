@@ -111,14 +111,27 @@ cd ../DigitalGardrop_web/DigitalGardrop.Web
 Database__Provider=Sqlite dotnet run --launch-profile http
 ```
 
-Mobil uygulamada **Giriş yap / Kayıt ol** ile web sitesindeki hesapla giriş
-yapılır. Hesap yoksa uygulamadan kayıt olunabilir. Giriş sonrası Gardırobum
-ekranı `/api/clothingitems` adresinden kullanıcının kendi kıyafetlerini alır.
+Uygulama açılışta giriş ekranını gösterir. Web sitesindeki hesapla giriş
+yapılır; hesap yoksa uygulamadan kayıt olunabilir. Giriş yapmadan
+**örnek verilerle göz at** seçeneği de vardır.
+
+Yönetim sekmesini denemek için geliştirme ortamında bir Admin hesabı
+oluşturulabilir (yalnızca `Development` ortamında çalışır):
+
+```bash
+SeedAdmin__Email=admin@dijitalgardirop.com SeedAdmin__Password=Admin1234 \
+Database__Provider=Sqlite dotnet run --launch-profile http
+```
 
 ### Sahte API (.NET kurulu değilse)
 
 `tool/mock_api_sunucu.dart`, gerçek backend'in giriş akışını ve JSON
-biçimini taklit eder. Demo hesap: `demo@dijitalgardirop.com` / `Demo1234!`
+biçimini taklit eder. Hesaplar:
+
+| Hesap | Parola | Rol |
+|---|---|---|
+| `demo@dijitalgardirop.com` | `Demo1234!` | Kullanıcı |
+| `admin@dijitalgardirop.com` | `Admin1234` | Yönetici (Admin) |
 
 ```bash
 dart run tool/mock_api_sunucu.dart       # modlar: normal, bos, bozuk, hata, yavas
@@ -135,6 +148,7 @@ flutter run --dart-define=API_BASE_URL=http://192.168.1.20:5038
 ```
 lib/
   main.dart                          Uygulama, rotalar ve Ana Sayfa
+  models/hesap_bilgisi.dart          Oturumdaki hesap ve roller
   hafta2_dart_temelleri.dart         2. hafta Dart örnekleri
   data/ornek_kiyafetler.dart         Yerel örnek veriler
   models/clothing_item.dart          Kıyafet modeli (fromJson / toJson)
@@ -150,12 +164,18 @@ lib/
   services/form_yardimcilari.dart    Antiforgery ve çerez ayrıştırma
   services/oturum_servisi.dart       Giriş / kayıt / çıkış
   services/kiyafet_repository.dart   Veri kaynağı: Web API / yerel örnek
+  services/yonetim_servisi.dart      Yönetici kategori işlemleri
+  services/fotograf_secici.dart      Galeriden fotoğraf seçme (image_picker)
   widgets/kiyafet_karti.dart         Liste kartı ve kategori ikonu
   screens/gardirobum_sayfasi.dart    Liste, arama, filtre, yükleme/hata
   screens/kiyafet_detay_sayfasi.dart Kıyafet detayı
   screens/giris_sayfasi.dart         Giriş ekranı
   screens/kayit_sayfasi.dart         Kayıt ekranı
   screens/kiyafet_form_sayfasi.dart  Kıyafet ekleme / düzenleme formu
+  screens/oturum_kapisi.dart         Oturuma göre giriş / uygulama yönlendirmesi
+  screens/ana_kabuk.dart             Alt menü (NavigationBar) ve sekmeler
+  screens/profil_sayfasi.dart        Profil, gardırop özeti, çıkış
+  screens/yonetim_sayfasi.dart       Yönetim paneli ve kategori yönetimi
 dartpad/
   hafta1_merhaba_dunya.dart          1. hafta DartPad ilk program
 test/
@@ -167,6 +187,7 @@ test/
   oturum_servisi_test.dart           Giriş / kayıt akışı testleri
   form_yardimcilari_test.dart        Antiforgery, çerez ve form doğrulama
   kiyafet_crud_test.dart             Ekleme / düzenleme / silme ve kategoriler
+  hafta6_test.dart                   Hesap, roller, 401/403/409, yükleme
 tool/
   mock_api_sunucu.dart               Sahte Web API
 docs/
@@ -270,3 +291,45 @@ docs/
   hataları, göreli görsel adresi, kategori yedeği, bellekte CRUD, form
   kuralları ve ekleme / düzenleme / onaylı silme ekran testleri.
 
+### 6. Hafta (Lider: İhsan Emir Kantar, sorumlu üye: Hüseyin Can Özdüzen)
+- **Oturuma göre yönlendirme** (`screens/oturum_kapisi.dart`): Uygulama
+  açılışta giriş ekranını gösterir. Giriş başarılı olunca alt menülü ana
+  kabuğa geçilir; çıkışta açık tüm ekranlar kapanıp giriş ekranına dönülür.
+  Giriş yapmadan örnek verilerle gezinme modu da vardır.
+- **Alt menü (Material 3 `NavigationBar`)**: Ana Sayfa, Gardırop, Profil ve
+  yalnızca yöneticiye görünen Yönetim sekmeleri. Uygulamada en az 6 ekran
+  var: giriş, kayıt, ana sayfa, gardırop, detay, ekleme/düzenleme formu,
+  profil, yönetim paneli, kategori yönetimi, içerik yönetimi.
+- **Hesap ve roller:** Giriş sonrası `GET /api/account/me` ile ad, e-posta,
+  roller ve `isAdmin` alınır (`models/hesap_bilgisi.dart`). Yönetim
+  sekmesi bu bilgiye göre gösterilir; asıl yetki kontrolü sunucudadır.
+- **Profil ekranı:** Hesap bilgileri, rol etiketi, kategori ve mevsime göre
+  gardırop özeti, onaylı çıkış.
+- **Yönetim paneli:** Kategori ekleme, yeniden adlandırma ve silme
+  (`/api/categories`, yalnızca Admin). Kıyafeti olan kategori silinmek
+  istenirse sunucunun 409 mesajı gösterilir. İçerik yönetimi ekranında
+  yönetici tüm kullanıcıların kıyafetlerini görür.
+- **401/403 ve oturum süresi:** Oturum açıkken sunucu 401 dönerse oturum
+  kapatılır, açık ekranlar kapanır ve "Oturumunun süresi doldu" mesajıyla
+  giriş ekranı açılır. 403'te "Bu işlem için yetkin yok" gösterilir.
+- **Fotoğraf seçme ve yükleme:** Formda `image_picker` ile galeriden
+  fotoğraf seçilir, önizlenir; kıyafet kaydedildikten sonra
+  `POST /api/clothingitems/{id}/image` adresine `multipart/form-data` ile
+  yüklenir. Tür (jpg, jpeg, png, webp) ve boyut (5 MB) web formuyla aynı
+  kurallarla önceden denetlenir. iOS için `NSPhotoLibraryUsageDescription`
+  izin metni eklendi.
+- **Oturum bilgisinin saklanması:** Oturum çerezi yalnızca bellekte tutulur,
+  uygulama kapanınca tekrar giriş istenir. Backend çerezi kalıcı olmadığı
+  ve 60 dakikalık kayan süreye sahip olduğu için `flutter_secure_storage`
+  ile saklamak bu aşamada eklenmedi (değerlendirme `docs/api_sozlesmesi.md`
+  içinde).
+- **Backend'e eklenen API'ler (web ekibinin onayıyla):** `AccountApiController`
+  (`/api/account/me`), `CategoriesApiController` (`/api/categories`),
+  kıyafet fotoğrafı yükleme uç noktası ve geliştirme ortamı için isteğe bağlı
+  yönetici tohumu (`SeedAdmin`).
+- **Sahte API:** Admin hesabı, roller, 403/409, kategori yönetimi ve
+  fotoğraf yükleme eklendi.
+- **Testler:** Hesap bilgisi, 401/403/409 eşlemesi, oturum süresi bildirimi,
+  multipart yükleme, yönetim servisi, form kuralları; giriş yönlendirmesi,
+  alt menü, profil, çıkış, oturum süresi, yönetici sekmesi ve fotoğraf
+  seçme ekran testleri.

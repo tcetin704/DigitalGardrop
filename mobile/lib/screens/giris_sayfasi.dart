@@ -9,12 +9,29 @@ import 'kayit_sayfasi.dart';
 ///
 /// Web sitesindeki hesapla giriş yapılır. Başarılı girişte ekran `true`
 /// sonucuyla kapanır; çağıran ekran veriyi yeniden yükleyebilir.
+/// 6. HAFTA: Uygulamanın açılış ekranı olarak kullanıldığında
+/// [onGirisBasarili] çağrılır (kapanacak bir önceki ekran yoktur).
 class GirisSayfasi extends StatefulWidget {
-  const GirisSayfasi({super.key, required this.oturum});
+  const GirisSayfasi({
+    super.key,
+    required this.oturum,
+    this.onGirisBasarili,
+    this.onOrnekVeriyleDevam,
+    this.bilgiMesaji,
+  });
 
   static const String routeName = '/giris';
 
   final OturumServisi oturum;
+
+  /// Verilirse başarılı girişte ekran kapanmaz, bu fonksiyon çağrılır.
+  final VoidCallback? onGirisBasarili;
+
+  /// Verilirse "Örnek verilerle göz at" düğmesi gösterilir.
+  final VoidCallback? onOrnekVeriyleDevam;
+
+  /// Ekranın üstünde gösterilecek bilgi (ör. "Oturumunun süresi doldu").
+  final String? bilgiMesaji;
 
   @override
   State<GirisSayfasi> createState() => _GirisSayfasiState();
@@ -52,7 +69,12 @@ class _GirisSayfasiState extends State<GirisSayfasi> {
         sifre: _sifreController.text,
       );
       if (!mounted) return;
-      Navigator.pop(context, true);
+      final kokEkranGirisi = widget.onGirisBasarili;
+      if (kokEkranGirisi != null) {
+        kokEkranGirisi();
+      } else {
+        Navigator.pop(context, true);
+      }
     } on ApiException catch (hata) {
       if (!mounted) return;
       setState(() => _hataMesaji = hata.kullaniciMesaji);
@@ -115,6 +137,24 @@ class _GirisSayfasiState extends State<GirisSayfasi> {
                       textAlign: TextAlign.center,
                       style: tema.textTheme.bodySmall,
                     ),
+                    if (widget.bilgiMesaji != null) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        key: const Key('girisBilgiMesaji'),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: tema.colorScheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.info_outline),
+                            const SizedBox(width: 8),
+                            Expanded(child: Text(widget.bilgiMesaji!)),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 24),
                     TextFormField(
                       key: const Key('girisEposta'),
@@ -176,6 +216,19 @@ class _GirisSayfasiState extends State<GirisSayfasi> {
                       onPressed: _gonderiliyor ? null : _kayitSayfasinaGit,
                       child: const Text('Hesabın yok mu? Kayıt ol'),
                     ),
+                    if (widget.onOrnekVeriyleDevam != null) ...[
+                      const Divider(height: 32),
+                      TextButton.icon(
+                        key: const Key('ornekVeriModuButonu'),
+                        onPressed: _gonderiliyor
+                            ? null
+                            : widget.onOrnekVeriyleDevam,
+                        icon: const Icon(Icons.visibility_outlined),
+                        label: const Text(
+                          'Giriş yapmadan örnek verilerle göz at',
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

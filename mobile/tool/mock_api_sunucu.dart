@@ -1,122 +1,159 @@
 // ignore_for_file: avoid_print
 //
-// 4. HAFTA: SAHTE (MOCK) WEB API SUNUCUSU
+// SAHTE (MOCK) WEB API SUNUCUSU (4.-6. hafta)
 //
 // Gercek ASP.NET Core projesi (.NET 10) calistirilamadiginda mobil
 // uygulamayi denemek icin kullanilir. Gercek backend'in davranisini taklit
 // eder:
-//   - GET  /Account/Login, /Account/Register : gizli antiforgery alanli form
-//   - POST /Account/Login    : basariliysa 302 + "DigitalGardrop.Identity" cerezi
-//   - POST /Account/Register : basariliysa 302 (giris sayfasina)
-//   - GET  /api/clothingitems, /api/clothingitems/{id} : oturum ister;
-//     oturum yoksa X-Requested-With basliginda 401, yoksa 302 doner.
+//   - GET/POST /Account/Login, /Account/Register : antiforgery alanli form,
+//     basarili giriste 302 + "DigitalGardrop.Identity" cerezi
+//   - /api/... oturum ister; oturum yoksa 401
 //   - GET  /api/clothingitems/antiforgery-token : {"requestToken": "..."}
-//   - POST/PUT/DELETE /api/clothingitems : "RequestVerificationToken"
-//     basligi ister; gecersiz veride ProblemDetails (400) doner.
+//   - GET/POST /api/clothingitems, GET/PUT/DELETE /api/clothingitems/{id}
+//     (normal kullanici kendi kayitlarini, Admin tum kayitlari gorur)
+//   - POST /api/clothingitems/{id}/image : multipart fotograf yukleme
+//   - GET  /api/account/me : hesap bilgisi ve roller
+//   - GET  /api/categories : kategoriler (+ itemCount)
+//   - POST/PUT/DELETE /api/categories : yalnizca Admin (digerleri 403);
+//     kiyafeti olan kategori silinemez (409)
+//   - GET  /uploads/... : yuklenen fotograflar
+//   - Yazma istekleri "RequestVerificationToken" basligi ister; gecersiz
+//     veride ProblemDetails (400) doner.
 //   - Veriler bellekte tutulur; sunucu kapaninca sifirlanir.
-//   - /api/categories gercek backend'de olmadigi icin burada da yoktur.
 //
 // Calistirma (mobile klasorunde):
 //   dart run tool/mock_api_sunucu.dart            -> normal
-//   dart run tool/mock_api_sunucu.dart bos        -> bos liste []
-//   dart run tool/mock_api_sunucu.dart bozuk      -> gecersiz JSON
+//   dart run tool/mock_api_sunucu.dart bos        -> demo gardirobu bos
+//   dart run tool/mock_api_sunucu.dart bozuk      -> listede gecersiz JSON
 //   dart run tool/mock_api_sunucu.dart hata       -> HTTP 500
 //   dart run tool/mock_api_sunucu.dart yavas      -> 12 sn gecikme (zaman asimi)
-// Demo hesap: demo@dijitalgardirop.com / Demo1234!
+// Hesaplar:
+//   demo@dijitalgardirop.com  / Demo1234!  (Kullanici)
+//   admin@dijitalgardirop.com / Admin1234  (Yonetici)
 // Durdurmak icin: Ctrl+C
 
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 const int port = 5038;
 const String oturumCerezi = 'DigitalGardrop.Identity';
 const String antiforgeryCerezi = '.AspNetCore.Antiforgery.Mock';
 const String demoEposta = 'demo@dijitalgardirop.com';
 const String demoSifre = 'Demo1234!';
+const String adminEposta = 'admin@dijitalgardirop.com';
+const String adminSifre = 'Admin1234';
 
-/// e-posta -> sifre
-final Map<String, String> kullanicilar = {demoEposta: demoSifre};
+class Kullanici {
+  Kullanici(this.id, this.ad, this.eposta, this.sifre, {this.admin = false});
+  final int id;
+  final String ad;
+  final String eposta;
+  final String sifre;
+  final bool admin;
+}
+
+/// e-posta -> kullanici
+final Map<String, Kullanici> kullanicilar = {
+  demoEposta: Kullanici(1, 'Demo Kullanıcı', demoEposta, demoSifre),
+  adminEposta: Kullanici(2, 'Yönetici', adminEposta, adminSifre, admin: true),
+};
+int sonrakiKullaniciId = 3;
 
 /// oturum anahtari -> e-posta
 final Map<String, String> oturumlar = {};
+final Set<String> formAnahtarlari = {};
 
-/// Gecerli antiforgery anahtarlari.
-final Set<String> antiforgeryAnahtarlari = {};
-
-/// API icin verilen antiforgery anahtari -> oturum anahtari.
+/// API antiforgery anahtari -> oturum anahtari
 final Map<String, String> apiAnahtarlari = {};
 
-/// e-posta -> kullanicinin kiyafetleri (ilk istekte olusturulur).
-final Map<String, List<Map<String, Object?>>> gardiroplar = {};
-
-int sonrakiId = 100;
-
-const Map<int, String> kategoriler = {
+final Map<int, String> kategoriler = {
   1: 'Üst Giyim',
   2: 'Alt Giyim',
   3: 'Ayakkabı',
   4: 'Dış Giyim',
   5: 'Aksesuar',
 };
+int sonrakiKategoriId = 6;
+
 const Set<String> mevsimler = {'İlkbahar', 'Yaz', 'Sonbahar', 'Kış', 'Dört Mevsim'};
 const Set<String> stiller = {'Günlük', 'Spor', 'Klasik', 'Resmi'};
 
+/// Tum kiyafetler (gercek backend gibi tek tablo; userId sahibi belirtir).
+final List<Map<String, Object?>> kiyafetler = [];
+int sonrakiKiyafetId = 100;
+
+/// Yuklenen fotograflar: "/uploads/..." -> dosya
+final Map<String, Uint8List> fotograflar = {};
+
 final Random _rastgele = Random.secure();
 
-/// Demo kullanicinin kiyafetleri. Yeni kayit olan kullanicinin gardirobu
-/// gercek backend'de oldugu gibi bos baslar.
-const List<Map<String, Object?>> demoKiyafetleri = [
-  {
-    'id': 1,
-    'name': 'Siyah Basic Tişört',
-    'category': 'Üst Giyim',
-    'categoryId': 1,
-    'color': 'Siyah',
-    'season': 'Yaz',
-    'style': 'Günlük',
-    // Web formundan yuklenmis fotograf gibi goreli adres.
-    'imageUrl': '/uploads/clothing/1/0123456789abcdef0123456789abcdef.jpg',
-    'userId': 1,
-  },
-  {
-    'id': 2,
-    'name': 'Mavi Kot Pantolon',
-    'category': 'Alt Giyim',
-    'categoryId': 2,
-    'color': 'Mavi',
-    'season': 'Dört Mevsim',
-    'style': 'Günlük',
-    'imageUrl': null,
-    'userId': 1,
-  },
-  {
-    'id': 3,
-    'name': 'Beyaz Spor Ayakkabı',
-    'category': 'Ayakkabı',
-    'categoryId': 3,
-    'color': 'Beyaz',
-    'season': 'Dört Mevsim',
-    'style': 'Spor',
-    'imageUrl': null,
-    'userId': 1,
-  },
-  {
-    'id': 11,
-    'name': 'Haki Yağmurluk (API)',
-    'category': 'Dış Giyim',
-    'categoryId': 4,
-    'color': 'Haki',
-    'season': 'Sonbahar',
-    'style': 'Günlük',
-    'imageUrl': '',
-    'userId': 1,
-  },
-  // Eksik alanli kayit: uygulama "Belirtilmemiş" gostermeli.
-  {'id': 12, 'name': 'Gümüş Kolye (eksik alanlı kayıt)', 'categoryId': 5},
-  // Bozuk kayit (id yok): uygulama bu kaydi atlamali.
-  {'name': 'Kimliksiz bozuk kayıt', 'color': 'Mor'},
-];
+void _ornekVerileriYukle(String mod) {
+  if (mod == 'bos') return;
+  kiyafetler.addAll([
+    {
+      'id': 1,
+      'name': 'Siyah Basic Tişört',
+      'category': 'Üst Giyim',
+      'categoryId': 1,
+      'color': 'Siyah',
+      'season': 'Yaz',
+      'style': 'Günlük',
+      'imageUrl': null,
+      'userId': 1,
+    },
+    {
+      'id': 2,
+      'name': 'Mavi Kot Pantolon',
+      'category': 'Alt Giyim',
+      'categoryId': 2,
+      'color': 'Mavi',
+      'season': 'Dört Mevsim',
+      'style': 'Günlük',
+      'imageUrl': null,
+      'userId': 1,
+    },
+    {
+      'id': 3,
+      'name': 'Beyaz Spor Ayakkabı',
+      'category': 'Ayakkabı',
+      'categoryId': 3,
+      'color': 'Beyaz',
+      'season': 'Dört Mevsim',
+      'style': 'Spor',
+      'imageUrl': null,
+      'userId': 1,
+    },
+    {
+      'id': 11,
+      'name': 'Haki Yağmurluk (API)',
+      'category': 'Dış Giyim',
+      'categoryId': 4,
+      'color': 'Haki',
+      'season': 'Sonbahar',
+      'style': 'Günlük',
+      'imageUrl': '',
+      'userId': 1,
+    },
+    // Eksik alanli kayit: uygulama "Belirtilmemiş" gostermeli.
+    {'id': 12, 'name': 'Gümüş Kolye (eksik alanlı kayıt)', 'categoryId': 5, 'userId': 1},
+    // Bozuk kayit (id yok): uygulama bu kaydi atlamali.
+    {'name': 'Kimliksiz bozuk kayıt', 'color': 'Mor', 'userId': 1},
+    // Yoneticinin icerik yonetiminde gorecegi baska kullanici kaydi.
+    {
+      'id': 20,
+      'name': 'Başka Kullanıcının Ceketi',
+      'category': 'Dış Giyim',
+      'categoryId': 4,
+      'color': 'Kahverengi',
+      'season': 'Kış',
+      'style': 'Klasik',
+      'imageUrl': null,
+      'userId': 2,
+    },
+  ]);
+}
 
 Future<void> main(List<String> argumanlar) async {
   final mod = argumanlar.isEmpty ? 'normal' : argumanlar.first;
@@ -127,12 +164,14 @@ Future<void> main(List<String> argumanlar) async {
     exitCode = 64;
     return;
   }
+  _ornekVerileriYukle(mod);
 
   // anyIPv4: hem iOS Simulator (localhost) hem Android emulatoru
   // (10.0.2.2) bu sunucuya ulasabilir.
   final sunucu = await HttpServer.bind(InternetAddress.anyIPv4, port);
   print('Sahte API çalışıyor: http://localhost:$port  (mod: $mod)');
-  print('Demo hesap: $demoEposta / $demoSifre');
+  print('Kullanıcı: $demoEposta / $demoSifre');
+  print('Yönetici:  $adminEposta / $adminSifre');
   print('Durdurmak için Ctrl+C');
 
   // Her istek ayri islenir; yavas modda diger istekler beklemez.
@@ -142,7 +181,6 @@ Future<void> main(List<String> argumanlar) async {
 Future<void> _istegiIsle(HttpRequest istek, String mod) async {
   final yol = istek.uri.path;
   print('${DateTime.now().toIso8601String()}  ${istek.method} $yol');
-
   final yanit = istek.response;
 
   try {
@@ -157,8 +195,20 @@ Future<void> _istegiIsle(HttpRequest istek, String mod) async {
       return;
     }
 
-    if (yol.startsWith('/api/clothingitems')) {
-      await _kiyafetIstegi(istek, yanit, yol, mod);
+    if (yol.startsWith('/uploads/') && istek.method == 'GET') {
+      final dosya = fotograflar[yol];
+      if (dosya == null) {
+        await _metin(yanit, 404, 'Bulunamadı');
+      } else {
+        yanit.headers.contentType = ContentType('image', _uzanti(yol));
+        yanit.add(dosya);
+        await yanit.close();
+      }
+      return;
+    }
+
+    if (yol.startsWith('/api/')) {
+      await _apiIstegi(istek, yanit, yol, mod);
       return;
     }
 
@@ -173,7 +223,7 @@ Future<void> _istegiIsle(HttpRequest istek, String mod) async {
 
 Future<void> _formSayfasi(HttpResponse yanit, String yol) async {
   final anahtar = _yeniAnahtar();
-  antiforgeryAnahtarlari.add(anahtar);
+  formAnahtarlari.add(anahtar);
   yanit.headers.add(
     'set-cookie',
     '$antiforgeryCerezi=$anahtar; path=/; samesite=strict; httponly',
@@ -182,8 +232,7 @@ Future<void> _formSayfasi(HttpResponse yanit, String yol) async {
   await _html(
     yanit,
     200,
-    '<form action="$yol" method="post">'
-    '<h1>$baslik</h1>'
+    '<form action="$yol" method="post"><h1>$baslik</h1>'
     '<input name="__RequestVerificationToken" type="hidden" value="$anahtar" />'
     '</form>',
   );
@@ -194,15 +243,12 @@ Future<void> _formGonderimi(
   HttpResponse yanit,
   String yol,
 ) async {
-  final govde = await utf8.decoder.bind(istek).join();
-  final alanlar = Uri.splitQueryString(govde);
+  final alanlar = Uri.splitQueryString(await utf8.decoder.bind(istek).join());
 
-  // Antiforgery: formdaki anahtar, cerezdeki anahtarla ayni olmali.
   final formAnahtari = alanlar['__RequestVerificationToken'];
-  final cerezAnahtari = _cerez(istek, antiforgeryCerezi);
   if (formAnahtari == null ||
-      formAnahtari != cerezAnahtari ||
-      !antiforgeryAnahtarlari.contains(formAnahtari)) {
+      formAnahtari != _cerez(istek, antiforgeryCerezi) ||
+      !formAnahtarlari.contains(formAnahtari)) {
     print('  Antiforgery doğrulaması başarısız');
     await _metin(yanit, 400, 'Bad Request');
     return;
@@ -212,60 +258,55 @@ Future<void> _formGonderimi(
   final sifre = alanlar['Password'] ?? '';
 
   if (yol == '/Account/Login') {
-    if (kullanicilar[eposta] != sifre || sifre.isEmpty) {
+    final kullanici = kullanicilar[eposta];
+    if (kullanici == null || kullanici.sifre != sifre) {
       print('  Giriş başarısız: $eposta');
-      await _html(yanit, 200, '<p>E-posta veya şifre hatalı.</p>');
+      await _html(yanit, 200, '<p>E-posta veya sifre hatali.</p>');
       return;
     }
     final oturum = _yeniAnahtar();
     oturumlar[oturum] = eposta;
-    print('  Giriş başarılı: $eposta');
+    print('  Giriş başarılı: $eposta${kullanici.admin ? ' (Admin)' : ''}');
     yanit.headers.add('set-cookie', '$oturumCerezi=$oturum; path=/; httponly');
     await _yonlendir(yanit, '/');
     return;
   }
 
-  // Kayit
+  // Kayit (Identity parola kurallari: 8+, buyuk, kucuk harf ve rakam)
   final ad = (alanlar['DisplayName'] ?? '').trim();
-  final tekrar = alanlar['ConfirmPassword'] ?? '';
   final gecerli =
       ad.length >= 2 &&
       eposta.contains('@') &&
       sifre.length >= 8 &&
-      sifre == tekrar &&
+      RegExp('[A-Z]').hasMatch(sifre) &&
+      RegExp('[a-z]').hasMatch(sifre) &&
+      RegExp('[0-9]').hasMatch(sifre) &&
+      sifre == alanlar['ConfirmPassword'] &&
       !kullanicilar.containsKey(eposta);
   if (!gecerli) {
     print('  Kayıt başarısız: $eposta');
-    await _html(yanit, 200, '<p>Kayıt formunda hata var.</p>');
+    await _html(yanit, 200, '<p>Kayit formunda hata var.</p>');
     return;
   }
-  kullanicilar[eposta] = sifre;
+  kullanicilar[eposta] = Kullanici(sonrakiKullaniciId++, ad, eposta, sifre);
   print('  Kayıt başarılı: $eposta');
   await _yonlendir(yanit, '/Account/Login');
 }
 
-// KIYAFET API
+// API
 
-Future<void> _kiyafetIstegi(
+Future<void> _apiIstegi(
   HttpRequest istek,
   HttpResponse yanit,
   String yol,
   String mod,
 ) async {
   final oturum = _cerez(istek, oturumCerezi);
-  final eposta = oturumlar[oturum];
-  if (oturum == null || eposta == null) {
-    final ajax = istek.headers.value('x-requested-with') == 'XMLHttpRequest';
-    print('  Oturum yok -> ${ajax ? 401 : 302}');
-    if (ajax) {
-      yanit.statusCode = 401;
-      await yanit.close();
-    } else {
-      await _yonlendir(
-        yanit,
-        '/Account/Login?ReturnUrl=${Uri.encodeComponent(yol)}',
-      );
-    }
+  final kullanici = kullanicilar[oturumlar[oturum]];
+  if (oturum == null || kullanici == null) {
+    print('  Oturum yok -> 401');
+    yanit.statusCode = 401;
+    await yanit.close();
     return;
   }
 
@@ -279,41 +320,204 @@ Future<void> _kiyafetIstegi(
 
   final parcalar = yol.split('/').where((p) => p.isNotEmpty).toList();
 
-  // GET /api/clothingitems/antiforgery-token
-  if (parcalar.length == 3 && parcalar[2] == 'antiforgery-token') {
+  if (yol == '/api/account/me' && istek.method == 'GET') {
+    await _json(yanit, 200, {
+      'id': kullanici.id,
+      'displayName': kullanici.ad,
+      'email': kullanici.eposta,
+      'profileImageUrl': null,
+      'roles': [kullanici.admin ? 'Admin' : 'User'],
+      'isAdmin': kullanici.admin,
+    });
+    return;
+  }
+
+  if (yol == '/api/clothingitems/antiforgery-token' && istek.method == 'GET') {
     final anahtar = _yeniAnahtar();
     apiAnahtarlari[anahtar] = oturum;
     await _json(yanit, 200, {'requestToken': anahtar});
     return;
   }
 
-  if (mod == 'bozuk' && istek.method == 'GET') {
-    yanit.statusCode = 200;
-    yanit.headers.contentType = ContentType.json;
-    yanit.write('{"bu": "geçersiz json"');
+  // Yazma istekleri antiforgery basligi ister (gercek backend gibi).
+  if (istek.method != 'GET') {
+    final apiAnahtari = istek.headers.value('RequestVerificationToken');
+    if (apiAnahtari == null || apiAnahtarlari[apiAnahtari] != oturum) {
+      print('  Antiforgery başlığı geçersiz');
+      await _json(yanit, 400, {'title': 'Bad Request', 'status': 400});
+      return;
+    }
+  }
+
+  if (parcalar.length >= 2 && parcalar[1] == 'categories') {
+    await _kategoriIstegi(istek, yanit, parcalar, kullanici);
+  } else if (parcalar.length >= 2 && parcalar[1] == 'clothingitems') {
+    await _kiyafetIstegi(istek, yanit, parcalar, kullanici, mod);
+  } else {
+    await _json(yanit, 404, {'hata': 'Adres bulunamadı.'});
+  }
+}
+
+Future<void> _kategoriIstegi(
+  HttpRequest istek,
+  HttpResponse yanit,
+  List<String> parcalar,
+  Kullanici kullanici,
+) async {
+  final id = parcalar.length == 3 ? int.tryParse(parcalar[2]) : null;
+
+  if (istek.method == 'GET' && parcalar.length == 2) {
+    await _json(yanit, 200, [
+      for (final giris in kategoriler.entries)
+        {
+          'id': giris.key,
+          'name': giris.value,
+          'itemCount': kiyafetler.where((k) => k['categoryId'] == giris.key).length,
+        },
+    ]);
+    return;
+  }
+
+  // Ekleme/duzenleme/silme yalnizca Admin (gercek backend: [Authorize(Roles)]).
+  if (!kullanici.admin) {
+    print('  Yetki yok (Admin değil) -> 403');
+    yanit.statusCode = 403;
     await yanit.close();
     return;
   }
 
-  // Demo kullanici ornek kiyafetlerle, yeni kullanici bos gardiropla baslar.
-  final gardirop = gardiroplar.putIfAbsent(
-    eposta,
-    () => mod != 'bos' && eposta == demoEposta
-        ? [for (final k in demoKiyafetleri) Map<String, Object?>.of(k)]
-        : <Map<String, Object?>>[],
-  );
+  if (istek.method == 'DELETE' && id != null) {
+    if (!kategoriler.containsKey(id)) {
+      await _json(yanit, 404, {'hata': 'Kategori bulunamadı.'});
+    } else if (kiyafetler.any((k) => k['categoryId'] == id)) {
+      await _json(yanit, 409, {
+        'title': 'Kategori silinemedi.',
+        'detail': 'Bu kategoride kıyafet bulunduğu için silinemez.',
+        'status': 409,
+      });
+    } else {
+      kategoriler.remove(id);
+      print('  Kategori silindi: $id');
+      yanit.statusCode = 204;
+      await yanit.close();
+    }
+    return;
+  }
 
-  final id = parcalar.length == 3 ? int.tryParse(parcalar[2]) : null;
-  if (parcalar.length > 3 || (parcalar.length == 3 && id == null)) {
+  if ((istek.method == 'POST' && parcalar.length == 2) ||
+      (istek.method == 'PUT' && id != null)) {
+    final govde = jsonDecode(await utf8.decoder.bind(istek).join());
+    final ad = govde is Map && govde['name'] is String
+        ? (govde['name'] as String).trim()
+        : '';
+    String? hata;
+    if (ad.isEmpty) {
+      hata = 'Kategori adı zorunludur.';
+    } else if (ad.length < 2 || ad.length > 50) {
+      hata = 'Kategori adı 2-50 karakter olmalıdır.';
+    } else if (kategoriler.entries.any(
+      (g) => g.value.toLowerCase() == ad.toLowerCase() && g.key != id,
+    )) {
+      hata = 'Bu adda bir kategori zaten var.';
+    }
+    if (hata != null) {
+      await _json(yanit, 400, {
+        'title': 'One or more validation errors occurred.',
+        'status': 400,
+        'errors': {
+          'Name': [hata],
+        },
+      });
+      return;
+    }
+    if (istek.method == 'POST') {
+      final yeniId = sonrakiKategoriId++;
+      kategoriler[yeniId] = ad;
+      print('  Kategori eklendi: $ad');
+      await _json(yanit, 201, {'id': yeniId, 'name': ad, 'itemCount': 0});
+    } else if (!kategoriler.containsKey(id)) {
+      await _json(yanit, 404, {'hata': 'Kategori bulunamadı.'});
+    } else {
+      kategoriler[id!] = ad;
+      for (final k in kiyafetler.where((k) => k['categoryId'] == id)) {
+        k['category'] = ad;
+      }
+      print('  Kategori güncellendi: $id -> $ad');
+      yanit.statusCode = 204;
+      await yanit.close();
+    }
+    return;
+  }
+
+  await _json(yanit, 405, {'hata': 'Desteklenmeyen istek.'});
+}
+
+Future<void> _kiyafetIstegi(
+  HttpRequest istek,
+  HttpResponse yanit,
+  List<String> parcalar,
+  Kullanici kullanici,
+  String mod,
+) async {
+  // Normal kullanici kendi kiyafetlerini, Admin tum kiyafetleri gorur.
+  final erisilebilir = kiyafetler
+      .where((k) => kullanici.admin || k['userId'] == kullanici.id)
+      .toList();
+
+  final id = parcalar.length >= 3 ? int.tryParse(parcalar[2]) : null;
+  if (parcalar.length >= 3 && id == null) {
+    await _json(yanit, 404, {'hata': 'Adres bulunamadı.'});
+    return;
+  }
+  final kayit = id == null ? null : _bul(erisilebilir, id);
+
+  // POST /api/clothingitems/{id}/image
+  if (parcalar.length == 4 && parcalar[3] == 'image' && istek.method == 'POST') {
+    if (kayit == null) {
+      await _json(yanit, 404, {'hata': 'Kıyafet bulunamadı.'});
+      return;
+    }
+    final dosya = await _multipartDosya(istek, 'file');
+    final hata = dosya == null
+        ? 'Fotoğraf dosyası seçiniz.'
+        : _fotografHatasi(dosya.ad, dosya.baytlar.length);
+    if (hata != null) {
+      await _json(yanit, 400, {
+        'title': 'One or more validation errors occurred.',
+        'status': 400,
+        'errors': {
+          'file': [hata],
+        },
+      });
+      return;
+    }
+    final sahip = (kayit['userId'] as int?) ?? kullanici.id;
+    final adres = '/uploads/clothing/$sahip/${_hexAd()}.${_uzanti(dosya!.ad)}';
+    final onceki = kayit['imageUrl'];
+    if (onceki is String) fotograflar.remove(onceki);
+    fotograflar[adres] = dosya.baytlar;
+    kayit['imageUrl'] = adres;
+    print('  Fotoğraf yüklendi: $adres (${dosya.baytlar.length} bayt)');
+    await _json(yanit, 200, kayit);
+    return;
+  }
+
+  if (parcalar.length > 3) {
     await _json(yanit, 404, {'hata': 'Adres bulunamadı.'});
     return;
   }
 
   if (istek.method == 'GET') {
     if (id == null) {
-      await _json(yanit, 200, gardirop);
+      if (mod == 'bozuk') {
+        yanit.statusCode = 200;
+        yanit.headers.contentType = ContentType.json;
+        yanit.write('{"bu": "geçersiz json"');
+        await yanit.close();
+      } else {
+        await _json(yanit, 200, erisilebilir);
+      }
     } else {
-      final kayit = _bul(gardirop, id);
       kayit == null
           ? await _json(yanit, 404, {'hata': 'Kıyafet bulunamadı.'})
           : await _json(yanit, 200, kayit);
@@ -321,29 +525,20 @@ Future<void> _kiyafetIstegi(
     return;
   }
 
-  // Yazma istekleri antiforgery basligi ister (gercek backend gibi).
-  final apiAnahtari = istek.headers.value('RequestVerificationToken');
-  if (apiAnahtari == null || apiAnahtarlari[apiAnahtari] != oturum) {
-    print('  Antiforgery başlığı geçersiz');
-    await _json(yanit, 400, {'title': 'Bad Request', 'status': 400});
-    return;
-  }
-
   if (istek.method == 'DELETE' && id != null) {
-    final kayit = _bul(gardirop, id);
     if (kayit == null) {
       await _json(yanit, 404, {'hata': 'Kıyafet bulunamadı.'});
       return;
     }
-    gardirop.remove(kayit);
+    kiyafetler.remove(kayit);
     print('  Silindi: $id');
     yanit.statusCode = 204;
     await yanit.close();
     return;
   }
 
-  if (istek.method == 'POST' && id == null ||
-      istek.method == 'PUT' && id != null) {
+  if ((istek.method == 'POST' && id == null) ||
+      (istek.method == 'PUT' && id != null)) {
     final govde = jsonDecode(await utf8.decoder.bind(istek).join());
     final veri = govde is Map ? govde : <String, Object?>{};
     final hatalar = _dogrula(veri);
@@ -368,17 +563,14 @@ Future<void> _kiyafetIstegi(
     };
 
     if (istek.method == 'POST') {
-      final yeni = {'id': sonrakiId++, ...alanlar, 'userId': 1};
-      gardirop.add(yeni);
+      final yeni = {'id': sonrakiKiyafetId++, ...alanlar, 'userId': kullanici.id};
+      kiyafetler.add(yeni);
       print('  Eklendi: ${yeni['id']}');
       yanit.headers.set('location', '/api/clothingitems/${yeni['id']}');
       await _json(yanit, 201, yeni);
+    } else if (kayit == null) {
+      await _json(yanit, 404, {'hata': 'Kıyafet bulunamadı.'});
     } else {
-      final kayit = _bul(gardirop, id!);
-      if (kayit == null) {
-        await _json(yanit, 404, {'hata': 'Kıyafet bulunamadı.'});
-        return;
-      }
       kayit.addAll(alanlar);
       print('  Güncellendi: $id');
       yanit.statusCode = 204;
@@ -426,9 +618,7 @@ Map<String, List<String>> _dogrula(Map<dynamic, dynamic> veri) {
   if (!stiller.contains(veri['style'])) {
     hatalar['Style'] = ['Stil zorunludur.'];
   }
-  // Gercek backend'deki [ClothingImageUrl] kurali: sunucunun kendi
-  // /uploads/clothing/{kullanici}/{dosya}.{jpg|jpeg|png|webp} adresi veya
-  // harici http/https adresi kabul edilir.
+  // Gercek backend'deki [ClothingImageUrl] kurali.
   final gorsel = veri['imageUrl'];
   if (gorsel is String && gorsel.isNotEmpty && !_gorselGecerli(gorsel)) {
     hatalar['ImageUrl'] = ['Geçerli bir görsel adresi giriniz.'];
@@ -449,7 +639,81 @@ bool _gorselGecerli(String adres) {
       uri.host.isNotEmpty;
 }
 
+/// Web'deki LocalImageStorage kurallari: JPG/PNG/WEBP, en fazla 5 MB.
+String? _fotografHatasi(String ad, int boyut) {
+  if (!const {'jpg', 'jpeg', 'png', 'webp'}.contains(_uzanti(ad))) {
+    return 'Yalnızca JPG, PNG ve WEBP fotoğrafları yükleyebilirsiniz.';
+  }
+  if (boyut <= 0 || boyut > 5 * 1024 * 1024) {
+    return "Fotoğraf 5 MB'den küçük ve boş olmayan bir dosya olmalıdır.";
+  }
+  return null;
+}
+
+/// Basit multipart/form-data ayristirici: [alan] adli dosyayi dondurur.
+Future<({String ad, Uint8List baytlar})?> _multipartDosya(
+  HttpRequest istek,
+  String alan,
+) async {
+  final sinir = istek.headers.contentType?.parameters['boundary'];
+  if (sinir == null) return null;
+  final govde = BytesBuilder(copy: false);
+  await for (final parca in istek) {
+    govde.add(parca);
+  }
+  final veri = govde.takeBytes();
+  final ayrac = utf8.encode('--$sinir');
+
+  var konum = _bulBayt(veri, ayrac, 0);
+  while (konum >= 0) {
+    final baslikBasi = konum + ayrac.length + 2; // \r\n
+    final baslikSonu = _bulBayt(veri, utf8.encode('\r\n\r\n'), baslikBasi);
+    if (baslikSonu < 0) return null;
+    final basliklar = utf8.decode(
+      veri.sublist(baslikBasi, baslikSonu),
+      allowMalformed: true,
+    );
+    final sonraki = _bulBayt(veri, ayrac, baslikSonu + 4);
+    if (sonraki < 0) return null;
+    final ad = RegExp('name="([^"]*)"').firstMatch(basliklar)?.group(1);
+    final dosyaAdi = RegExp('filename="([^"]*)"').firstMatch(basliklar)?.group(1);
+    if (ad == alan && dosyaAdi != null) {
+      // Icerik, sonraki ayractan onceki \r\n'e kadardir.
+      return (
+        ad: dosyaAdi,
+        baytlar: Uint8List.fromList(veri.sublist(baslikSonu + 4, sonraki - 2)),
+      );
+    }
+    konum = sonraki;
+  }
+  return null;
+}
+
+int _bulBayt(List<int> veri, List<int> aranan, int baslangic) {
+  for (var i = baslangic; i <= veri.length - aranan.length; i++) {
+    var esit = true;
+    for (var j = 0; j < aranan.length; j++) {
+      if (veri[i + j] != aranan[j]) {
+        esit = false;
+        break;
+      }
+    }
+    if (esit) return i;
+  }
+  return -1;
+}
+
 // YARDIMCILAR
+
+String _uzanti(String ad) {
+  final nokta = ad.lastIndexOf('.');
+  return nokta < 0 ? '' : ad.substring(nokta + 1).toLowerCase();
+}
+
+String _hexAd() => List.generate(
+  16,
+  (_) => _rastgele.nextInt(256).toRadixString(16).padLeft(2, '0'),
+).join();
 
 String _yeniAnahtar() =>
     base64Url.encode(List<int>.generate(24, (_) => _rastgele.nextInt(256)));

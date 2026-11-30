@@ -1,3 +1,4 @@
+import '../models/hesap_bilgisi.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
 import 'form_yardimcilari.dart';
@@ -18,6 +19,34 @@ class OturumServisi {
   final ApiClient _api;
 
   bool get girisYapildi => _api.oturumVar;
+
+  /// 6. HAFTA: Son alınan hesap bilgisi (profil ve yönetici menüsü için).
+  HesapBilgisi? _hesap;
+  HesapBilgisi? get hesap => _hesap;
+
+  /// 6. HAFTA: GET /api/account/me
+  Future<HesapBilgisi> hesapBilgisiniGetir() async {
+    final json = await _api.getJson('/api/account/me');
+    if (json is! Map<String, dynamic>) {
+      throw const ApiException(
+        ApiHataTuru.gecersizVeri,
+        ayrinti: 'Hesap bilgisi nesnesi bekleniyordu.',
+      );
+    }
+    try {
+      return _hesap = HesapBilgisi.fromJson(json);
+    } on FormatException catch (hata) {
+      throw ApiException(ApiHataTuru.gecersizVeri, ayrinti: hata.message);
+    }
+  }
+
+  /// 6. HAFTA: Oturum açıkken sunucu 401 dönerse [bildirim] çağrılır.
+  void oturumSuresiDolunca(void Function() bildirim) {
+    _api.oturumSuresiDoldu = () {
+      _hesap = null;
+      bildirim();
+    };
+  }
 
   /// Başarılıysa sessizce tamamlanır, değilse [ApiException] fırlatır.
   Future<void> girisYap({
@@ -81,7 +110,10 @@ class OturumServisi {
   }
 
   /// Oturum çerezini siler.
-  void cikisYap() => _api.oturumuKapat();
+  void cikisYap() {
+    _hesap = null;
+    _api.oturumuKapat();
+  }
 
   /// Form sayfasını alıp gizli antiforgery anahtarını çıkarır.
   /// Sayfa alınırken sunucunun antiforgery çerezi de saklanır.

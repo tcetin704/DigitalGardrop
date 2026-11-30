@@ -3,6 +3,9 @@ enum ApiHataTuru {
   baglanti,
   zamanAsimi,
   yetkisiz,
+  oturumSuresiDoldu,
+  yasak,
+  cakisma,
   bulunamadi,
   sunucu,
   gecersizVeri,
@@ -20,7 +23,12 @@ class ApiException implements Exception {
     this.durumKodu,
     this.ayrinti,
     this.alanHatalari = const {},
+    this.sunucuMesaji,
   });
+
+  /// 6. HAFTA: Sunucunun ProblemDetails "detail" alanındaki açıklama
+  /// (ör. 409 "Bu kategoride kıyafet bulunduğu için silinemez.").
+  final String? sunucuMesaji;
 
   final ApiHataTuru tur;
 
@@ -44,6 +52,10 @@ class ApiException implements Exception {
       'Sunucuya bağlanılamadı. Web API çalışıyor mu kontrol edin.',
     ApiHataTuru.zamanAsimi =>
       'Sunucu zamanında yanıt vermedi. Lütfen tekrar deneyin.',
+    ApiHataTuru.oturumSuresiDoldu =>
+      'Oturumunun süresi doldu. Lütfen tekrar giriş yap.',
+    ApiHataTuru.yasak => 'Bu işlem için yetkin yok.',
+    ApiHataTuru.cakisma => sunucuMesaji ?? 'İşlem mevcut verilerle çakışıyor.',
     ApiHataTuru.yetkisiz =>
       'Kıyafetlerini görmek için giriş yapman gerekiyor.',
     ApiHataTuru.bulunamadi => 'İstenen kayıt veya adres bulunamadı.',
@@ -60,6 +72,10 @@ class ApiException implements Exception {
   };
 
   /// Bağlantı kaynaklı hatalarda farklı ikon göstermek için.
+  /// Giriş yapılması gereken durumlar (hiç oturum yok veya süresi doldu).
+  bool get girisGerekli =>
+      tur == ApiHataTuru.yetkisiz || tur == ApiHataTuru.oturumSuresiDoldu;
+
   bool get baglantiHatasiMi =>
       tur == ApiHataTuru.baglanti || tur == ApiHataTuru.zamanAsimi;
 

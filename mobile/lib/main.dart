@@ -2,16 +2,23 @@ import 'package:flutter/material.dart';
 
 import 'screens/gardirobum_sayfasi.dart';
 import 'screens/giris_sayfasi.dart';
+import 'screens/oturum_kapisi.dart';
 import 'services/api_client.dart';
 import 'services/kiyafet_repository.dart';
 import 'services/oturum_servisi.dart';
+import 'services/yonetim_servisi.dart';
 
 void main() {
   runApp(const DigitalGardropApp());
 }
 
 class DigitalGardropApp extends StatefulWidget {
-  const DigitalGardropApp({super.key, this.repository, this.oturum});
+  const DigitalGardropApp({
+    super.key,
+    this.repository,
+    this.oturum,
+    this.yonetim,
+  });
 
   /// 4. HAFTA: Gardirobum ekraninin veri kaynagi.
   /// Verilmezse Web API kullanilir; testlerde yerel kaynak verilir.
@@ -20,17 +27,21 @@ class DigitalGardropApp extends StatefulWidget {
   /// 4. HAFTA: Giris/kayit islemleri. Verilmezse Web API kullanilir.
   final OturumServisi? oturum;
 
+  /// 6. HAFTA: Yonetici islemleri. Verilmezse Web API kullanilir.
+  final YonetimServisi? yonetim;
+
   @override
   State<DigitalGardropApp> createState() => _DigitalGardropAppState();
 }
 
 class _DigitalGardropAppState extends State<DigitalGardropApp> {
-  // Giris ile alinan oturum cerezinin kiyafet isteklerinde de kullanilmasi
-  // icin oturum servisi ve veri kaynagi ayni ApiClient'i paylasir.
+  // Giris ile alinan oturum cerezinin diger isteklerde de kullanilmasi icin
+  // tum servisler ayni ApiClient'i paylasir.
   final ApiClient _api = ApiClient();
   late final OturumServisi _oturum = widget.oturum ?? OturumServisi(_api);
   late final KiyafetRepository _repository =
       widget.repository ?? ApiKiyafetRepository(_api);
+  late final YonetimServisi _yonetim = widget.yonetim ?? YonetimServisi(_api);
 
   @override
   void dispose() {
@@ -47,10 +58,15 @@ class _DigitalGardropAppState extends State<DigitalGardropApp> {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         useMaterial3: true,
       ),
+      // 6. HAFTA: Acilis ekrani oturum durumuna gore secilir
+      // (giris ekrani veya alt menulu ana kabuk).
+      home: OturumKapisi(
+        oturum: _oturum,
+        repository: _repository,
+        yonetim: _yonetim,
+      ),
       // 3. HAFTA: Isimli rotalar ile sayfa gecisi
-      initialRoute: '/',
       routes: {
-        '/': (context) => const AnaSayfa(),
         GardirobumSayfasi.routeName: (context) =>
             GardirobumSayfasi(repository: _repository, oturum: _oturum),
         // 4. HAFTA: Giris ekrani
@@ -61,7 +77,17 @@ class _DigitalGardropAppState extends State<DigitalGardropApp> {
 }
 
 class AnaSayfa extends StatelessWidget {
-  const AnaSayfa({super.key});
+  const AnaSayfa({
+    super.key,
+    this.onGardirobaGit,
+    this.girisDugmesiniGoster = true,
+  });
+
+  /// 6. HAFTA: Alt menülü kabukta "Gardırobumu Aç" sekme değiştirir.
+  final VoidCallback? onGardirobaGit;
+
+  /// 6. HAFTA: Giriş yapılmışken giriş düğmesi gizlenir.
+  final bool girisDugmesiniGoster;
 
   @override
   Widget build(BuildContext context) {
@@ -168,17 +194,20 @@ class AnaSayfa extends StatelessWidget {
               Center(
                 child: FilledButton.icon(
                   key: const Key('gardirobumButonu'),
-                  onPressed: () => Navigator.pushNamed(
-                    context,
-                    GardirobumSayfasi.routeName,
-                  ),
+                  onPressed:
+                      onGardirobaGit ??
+                      () => Navigator.pushNamed(
+                        context,
+                        GardirobumSayfasi.routeName,
+                      ),
                   icon: const Icon(Icons.checkroom),
                   label: const Text('Gardırobumu Aç'),
                 ),
               ),
 
               // 4. HAFTA: Giris / kayit ekranina gecis
-              Center(
+              if (girisDugmesiniGoster)
+                Center(
                 child: TextButton.icon(
                   key: const Key('girisSayfasiButonu'),
                   onPressed: () async {

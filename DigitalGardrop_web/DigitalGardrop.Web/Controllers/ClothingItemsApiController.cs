@@ -2,6 +2,7 @@
 using System.Security.Claims;
 using DigitalGardrop.Web.Data;
 using DigitalGardrop.Web.Models;
+using DigitalGardrop.Web.Services;
 using DigitalGardrop.Web.ViewModels;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
@@ -17,13 +18,16 @@ namespace DigitalGardrop.Web.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly IAntiforgery _antiforgery;
+        private readonly IWebHostEnvironment _environment;
 
         public ClothingItemsApiController(
             ApplicationDbContext context,
-            IAntiforgery antiforgery)
+            IAntiforgery antiforgery,
+            IWebHostEnvironment environment)
         {
             _context = context;
             _antiforgery = antiforgery;
+            _environment = environment;
         }
 
         private int? GetCurrentUserId()
@@ -237,6 +241,83 @@ namespace DigitalGardrop.Web.Controllers
             await _context.SaveChangesAsync();
 
             return NoContent();
+        }
+
+        // 6. HAFTA (MOBIL): FOTOGRAF YUKLEME
+        // POST: /api/clothingitems/5/image
+        // multipart/form-data, dosya alani: "file".
+        // Boyut ve tur kurallari web formuyla aynidir (LocalImageStorage).
+        [HttpPost("{id:int}/image")]
+        [ValidateAntiForgeryToken]
+        [RequestSizeLimit(LocalImageStorage.MaxFileSizeBytes + 1024 * 1024)]
+        public async Task<IActionResult> UploadImage(
+            int id,
+            IFormFile? file)
+        {
+            int? userId = GetCurrentUserId();
+
+            if (!userId.HasValue)
+                return Unauthorized();
+
+            var item = await AccessibleItems(userId.Value)
+                .FirstOrDefaultAsync(x => x.Id == id);
+
+            if (item == null)
+                return NotFound();
+
+            if (file == null)
+            {
+                ModelState.AddModelError(
+                    "file",
+                    "Fotoğraf dosyası seçiniz."
+                );
+
+                return ValidationProblem(ModelState);
+            }
+
+            // Fotograf kiyafetin sahibinin klasorune kaydedilir.
+            int imageOwnerId = item.UserId ?? userId.Value;
+
+            var uploaded = await LocalImageStorage.SaveAsync(
+                file, _environment, "clothing", imageOwnerId,
+                HttpContext.RequestAborted);
+
+            if (!uploaded.IsSuccess)
+            {
+                ModelState.AddModelError("file", uploaded.Error!);
+                return ValidationProblem(ModelState);
+            }
+
+            string? previousImageUrl = item.ImageUrl;
+            item.ImageUrl = uploaded.Url;
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch
+            {
+                LocalImageStorage.DeleteIfOwned(
+                    uploaded.Url, _environment, "clothing", imageOwnerId);
+                throw;
+            }
+
+            // Eski yerel fotograf artik kullanilmiyor.
+            LocalImageStorage.DeleteIfOwned(
+                previousImageUrl, _environment, "clothing", imageOwnerId);
+
+            return Ok(new
+            {
+                item.Id,
+                item.Name,
+                item.Category,
+                item.CategoryId,
+                item.Color,
+                item.Season,
+                item.Style,
+                item.ImageUrl,
+                item.UserId
+            });
         }
 
         // DELETE: /api/clothingitems/5
