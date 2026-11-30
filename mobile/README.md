@@ -220,7 +220,7 @@ docs/
 - **Giriş / kayıt ekranları:** Web projesindeki hesapla giriş ve yeni
   hesap oluşturma. Backend'in `/Account/Login` ve `/Account/Register`
   formları antiforgery anahtarıyla gönderilir. Oturum çerezi
-  (`DigitalGardrop.Auth`) saklanır ve API isteklerine eklenir. Form kuralları
+  (`DigitalGardrop.Identity`) saklanır ve API isteklerine eklenir. Form kuralları
   web ViewModel'leriyle aynıdır.
 - **Durumlar:** Yükleniyor, giriş gerekli (401), bağlantı / zaman aşımı /
   sunucu / geçersiz veri hataları, **Giriş yap**, **Tekrar dene**,

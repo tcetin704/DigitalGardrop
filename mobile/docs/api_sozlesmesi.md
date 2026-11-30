@@ -5,30 +5,31 @@
 > gerçek backend'e göre güncellendi. Flutter uygulaması SQL Server'a doğrudan
 > bağlanmaz, yalnızca bu REST API'yi kullanır.
 
-## Kimlik doğrulama (çerez tabanlı)
 
-Backend ayrı bir JSON giriş uç noktası sunmaz. Giriş ve kayıt MVC formlarıyla
-yapılır, oturum `DigitalGardrop.Auth` çereziyle tutulur. Mobil uygulama aynı
-formları kullanır (`lib/services/oturum_servisi.dart`):
+## Kimlik doğrulama (ASP.NET Core Identity)
 
-| Adım | İstek | Beklenen yanıt |
-|------|-------|----------------|
-| 1 | `GET /Account/Login` | 200, HTML içinde gizli `__RequestVerificationToken` alanı + antiforgery çerezi |
-| 2 | `POST /Account/Login` (form: `Email`, `Password`, `__RequestVerificationToken`) | Başarılı: **302** + `DigitalGardrop.Auth` çerezi. Hatalı bilgi: **200** (form tekrar gösterilir) |
-| 3 | `GET /api/clothingitems` (çerezle) | 200 + JSON liste |
+Backend, ASP.NET Core Identity altyapısını kullanmaktadır. Kullanıcı yönetimi UserManager, SignInManager ve RoleManager servisleri üzerinden gerçekleştirilir.
 
-Kayıt da aynı yolla yapılır: `GET` ve ardından `POST /Account/Register`.
-Form alanları `DisplayName`, `Email`, `Password`, `ConfirmPassword` ve
-`__RequestVerificationToken`. Başarılı kayıtta 302 ile giriş sayfasına
-yönlendirilir.
+Giriş ve kayıt MVC formlarıyla yapılır. Mobil uygulama, başarılı giriş sonrasında `DigitalGardrop.Identity` oturum çerezini kullanır.
 
-**Oturum yoksa:** API isteğinde `X-Requested-With: XMLHttpRequest` başlığı
-gönderildiğinde backend **401** döner. Başlık gönderilmezse 302 ile
-`/Account/Login` adresine yönlendirir. Mobil uygulama başlığı gönderir ve
-yönlendirmeyi takip etmez; iki durumu da "giriş gerekli" olarak gösterir.
+| İstek | Beklenen yanıt |
+|---|---|
+| GET /Account/Login | 200 ve antiforgery token |
+| POST /Account/Login | Başarılı girişte 302 ve oturum çerezi |
+| GET /Account/Register | 200 ve kayıt formu |
+| POST /Account/Register | Başarılı kayıtta 302 |
+| GET /api/clothingitems | 200 ve JSON liste |
 
-Çerez 60 dakika geçerlidir (kayan süre) ve kalıcı değildir. Uygulama
-kapanınca tekrar giriş gerekir.
+API isteklerinde oturum bulunmuyorsa 401, yetkilendirme başarısızsa 403 döndürülür. Başka kullanıcıya ait erişilemeyen kıyafet kayıtlarında 404 döndürülür.
+
+Parola en az 8 karakter, bir büyük harf, bir küçük harf ve bir rakam içermelidir. Beş başarısız giriş sonrasında hesap beş dakika süreyle kilitlenir.
+
+Oturum çerezi 60 dakikalık kayan süreye sahiptir ve kalıcı değildir.
+
+Normal kullanıcı yalnızca kendi kıyafetlerini yönetebilir. Admin rolündeki kullanıcı tüm kıyafetleri yönetebilir.
+
+POST, PUT ve DELETE API işlemlerinde antiforgery token kullanılmalıdır.
+
 
 ## Kıyafet (ClothingItem)
 

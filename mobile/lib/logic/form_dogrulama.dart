@@ -25,17 +25,34 @@ String? girisSifresiDogrula(String? deger) {
 }
 
 /// Kayıt için: 8–128 karakter.
+/// Kayıt için ASP.NET Core Identity parola kuralları.
 String? kayitSifresiDogrula(String? deger) {
   final sifre = deger ?? '';
+
   if (sifre.isEmpty) {
     return 'Şifre zorunludur.';
   }
+
   if (sifre.length < 8) {
     return 'Şifre en az 8 karakter olmalıdır.';
   }
+
   if (sifre.length > 128) {
     return 'Şifre en fazla 128 karakter olabilir.';
   }
+
+  if (!RegExp(r'[A-Z]').hasMatch(sifre)) {
+    return 'Şifre en az bir büyük harf içermelidir.';
+  }
+
+  if (!RegExp(r'[a-z]').hasMatch(sifre)) {
+    return 'Şifre en az bir küçük harf içermelidir.';
+  }
+
+  if (!RegExp(r'[0-9]').hasMatch(sifre)) {
+    return 'Şifre en az bir rakam içermelidir.';
+  }
+
   return null;
 }
 

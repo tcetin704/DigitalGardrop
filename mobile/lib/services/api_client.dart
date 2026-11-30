@@ -23,7 +23,7 @@ class ApiClient {
       _zamanAsimi = zamanAsimi ?? ApiAyarlari.zamanAsimi;
 
   /// Web projesindeki Program.cs'de tanımlı oturum çerezinin adı.
-  static const String oturumCerezAdi = 'DigitalGardrop.Auth';
+  static const String oturumCerezAdi = 'DigitalGardrop.Identity';
 
   final http.Client _client;
   final String tabanAdres;

@@ -6,7 +6,7 @@
 // uygulamayi denemek icin kullanilir. Gercek backend'in davranisini taklit
 // eder:
 //   - GET  /Account/Login, /Account/Register : gizli antiforgery alanli form
-//   - POST /Account/Login    : basariliysa 302 + "DigitalGardrop.Auth" cerezi
+//   - POST /Account/Login    : basariliysa 302 + "DigitalGardrop.Identity" cerezi
 //   - POST /Account/Register : basariliysa 302 (giris sayfasina)
 //   - GET  /api/clothingitems, /api/clothingitems/{id} : oturum ister;
 //     oturum yoksa X-Requested-With basliginda 401, yoksa 302 doner.
@@ -30,7 +30,7 @@ import 'dart:io';
 import 'dart:math';
 
 const int port = 5038;
-const String oturumCerezi = 'DigitalGardrop.Auth';
+const String oturumCerezi = 'DigitalGardrop.Identity';
 const String antiforgeryCerezi = '.AspNetCore.Antiforgery.Mock';
 const String demoEposta = 'demo@dijitalgardirop.com';
 const String demoSifre = 'Demo1234!';

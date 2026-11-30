@@ -44,8 +44,8 @@ void main() {
     });
 
     test('çerez adı ve değeri okunur', () {
-      final cerez = cerezAyristir('DigitalGardrop.Auth=CfDJ8=x; path=/');
-      expect(cerez?.key, 'DigitalGardrop.Auth');
+      final cerez = cerezAyristir('DigitalGardrop.Identity=CfDJ8=x; path=/');
+      expect(cerez?.key, 'DigitalGardrop.Identity');
       expect(cerez?.value, 'CfDJ8=x');
       expect(cerezAyristir('bozuk'), isNull);
     });
@@ -73,11 +73,19 @@ void main() {
       expect(girisSifresiDogrula('1'), isNull);
     });
 
-    test('kayıt şifresi en az 8 karakter', () {
-      expect(kayitSifresiDogrula(null), 'Şifre zorunludur.');
-      expect(kayitSifresiDogrula('1234567'), 'Şifre en az 8 karakter olmalıdır.');
-      expect(kayitSifresiDogrula('12345678'), isNull);
-      expect(kayitSifresiDogrula('a' * 129), isNotNull);
+    test('Kayıt şifresi Identity kurallarına uygun olmalı', () {
+      // Geçerli parolalar
+      expect(kayitSifresiDogrula('Test1234'), isNull);
+      expect(kayitSifresiDogrula('Abcdefg1'), isNull);
+
+      // Geçersiz parolalar
+      expect(kayitSifresiDogrula(''), isNotNull);
+      expect(kayitSifresiDogrula('Ab1'), isNotNull);
+      expect(kayitSifresiDogrula('abcdefgh1'), isNotNull);
+      expect(kayitSifresiDogrula('ABCDEFGH1'), isNotNull);
+      expect(kayitSifresiDogrula('Abcdefgh'), isNotNull);
+      expect(kayitSifresiDogrula('12345678'), isNotNull);
+      expect(kayitSifresiDogrula('Ab1${'a' * 126}'), isNotNull);
     });
 
     test('şifre tekrarı eşleşmeli', () {

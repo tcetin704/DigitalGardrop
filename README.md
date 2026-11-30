@@ -1,80 +1,131 @@
-
 # Dijital Gardırop
 
-ASP.NET Core MVC ve Flutter teknolojileriyle geliştirilen
-web ve mobil tabanlı dijital gardırop platformu.
+ASP.NET Core MVC ve Flutter teknolojileriyle geliştirilen web ve mobil tabanlı dijital gardırop platformu.
 
 ## Projenin Amacı
 
-Kullanıcıların kıyafetlerini dijital ortamda yönetmesini,
-kombin oluşturmasını ve kombinlerini diğer kullanıcılarla
-paylaşmasını sağlamak.
+Kullanıcıların kıyafetlerini dijital ortamda yönetmesini, kombin oluşturmasını ve ilerleyen aşamalarda kombinlerini diğer kullanıcılarla paylaşmasını sağlamak.
 
 ## Kullanılan Teknolojiler
 
 - ASP.NET Core MVC (.NET 10)
-- C#
-- Razor Views
-- HTML, CSS, Bootstrap
-- Git ve GitHub
-
-Planlanan teknolojiler:
 - ASP.NET Core Web API
+- ASP.NET Core Identity
 - Entity Framework Core
 - Microsoft SQL Server
+- SQLite
+- C#
 - Flutter / Dart
-- Yapay zekâ servisleri
+- Razor Views
+- HTML, CSS, Bootstrap
+- Swagger / OpenAPI
+- Git ve GitHub
 
-## Tamamlanan Özellikler (1. Hafta)
+## Proje Yapısı
 
-- ASP.NET Core MVC proje yapısı
-- Ana sayfa ve ortak navigasyon menüsü
-- Dinamik kıyafet kategorileri
-- ClothingItem veri modeli
-- Örnek kıyafetlerin listelenmesi
-- Kıyafet ekleme formu
-- GET ve POST işlemleri
+- `DigitalGardrop_web/`: Web uygulaması ve REST API
+- `mobile/`: Flutter mobil uygulaması
+- `mobile/docs/`: API sözleşmeleri ve teknik dokümantasyon
+
+## 1. Hafta: MVC Altyapısı
+
+- MVC proje yapısı
+- Ana sayfa ve navigasyon
+- Kıyafet veri modeli
+- Kıyafet listeleme ve ekleme
 - Model Binding
-- Sayfalar arası yönlendirme
 
-Not: Kıyafetler şu anda bellekte tutulmaktadır.
-Uygulama yeniden başlatıldığında yeni kayıtlar kaybolur.
+## 2. Hafta: Veritabanı Entegrasyonu
 
-## Projeyi Çalıştırma
+- Entity Framework Core
+- SQL Server bağlantısı
+- Form doğrulama
+- Kıyafet detay, düzenleme ve silme işlemleri
+- Kullanıcı, kategori ve kıyafet ilişkileri
+- Migration yönetimi
+- Kalıcı veri saklama
 
-Gereksinim: .NET 10 SDK
+## 3. Hafta: Kimlik Doğrulama ve Web API
 
-Projeyi bilgisayarınıza klonlayın:
+- ASP.NET Core Identity entegrasyonu
+- Kullanıcı kaydı, giriş ve çıkış
+- UserManager, SignInManager ve RoleManager
+- Admin ve User rolleri
+- Rol tabanlı yetkilendirme
+- Yönetici paneli
+- Parola güvenlik politikası
+- Başarısız girişlerde hesap kilitleme
+- REST API CRUD işlemleri
+- Swagger/OpenAPI
+- Anti-forgery koruması
+- SQL Server ve SQLite desteği
+- Mevcut kullanıcı kayıtlarını koruyan veritabanı geçişi
 
-git clone https://github.com/tcetin704/DigitalGardrop.git
+## REST API
 
-Proje klasörüne girin:
+| Metot | Endpoint | Başarılı yanıt |
+|---|---|---|
+| GET | /api/clothingitems | 200 |
+| GET | /api/clothingitems/{id} | 200 |
+| POST | /api/clothingitems | 201 |
+| PUT | /api/clothingitems/{id} | 204 |
+| DELETE | /api/clothingitems/{id} | 204 |
+| GET | /api/clothingitems/antiforgery-token | 200 |
 
-cd DigitalGardrop/DigitalGardrop.Web
+Ayrıntılı istek ve yanıt JSON örnekleri:
 
-Uygulamayı başlatın:
+[API Sözleşmesi](mobile/docs/api_sozlesmesi.md)
 
-dotnet run
-
-Terminalde gösterilen localhost adresini tarayıcıda açın.
-
-## Sayfalar
-
-/ - Ana sayfa
-
-/ClothingItems - Gardırobum
-
-/ClothingItems/Create - Yeni kıyafet ekleme
+[Mobil Uygulama Dokümantasyonu](mobile/README.md)
 
 ## Veritabanı
 
-MS SQL Server ve Entity Framework Core entegrasyonu
-planlanmaktadır. İlk haftada veritabanı kullanılmamaktadır.
+Temel tablolar:
 
-## Dersler 
+- Users
+- Categories
+- ClothingItems
+
+Identity tabloları:
+
+- AspNetRoles
+- AspNetUserRoles
+- AspNetUserClaims
+- AspNetRoleClaims
+- AspNetUserLogins
+- AspNetUserTokens
+
+Windows geliştirme ortamında SQL Server, Mac geliştirme ortamında SQLite kullanılabilir.
+
+## Projeyi Çalıştırma
+
+Gereksinimler: .NET 10 SDK, Flutter SDK ve kullanılacak veritabanı altyapısı.
+
+Web projesi klasörü:
+
+`DigitalGardrop_web/DigitalGardrop.Web`
+
+SQL Server bağlantı ayarları yapılandırıldıktan sonra `dotnet ef database update` ve `dotnet run` komutları çalıştırılır.
+
+SQLite geliştirme ortamı için:
+
+`dotnet run -- --Database:Provider Sqlite`
+
+Mobil uygulama `mobile/` klasöründe `flutter pub get` ve `flutter run` komutlarıyla başlatılır.
+
+## Web Sayfaları
+
+- `/` Ana sayfa
+- `/Account/Login` Giriş
+- `/Account/Register` Kayıt
+- `/ClothingItems` Gardırobum
+- `/Profile` Kullanıcı profili
+- `/Admin` Yönetici paneli
+- `/swagger` API dokümantasyonu
+
+## Dersler
 
 - BLM4581 Ağ Tabanlı Teknolojiler ve Uygulamaları
 - iOS / Mobil Uygulama Geliştirme
 
-Her iki ders kapsamında ortak bir backend ve
-veritabanı kullanılması hedeflenmektedir.
+Her iki ders kapsamında ortak backend ve veritabanı altyapısı kullanılmaktadır.
