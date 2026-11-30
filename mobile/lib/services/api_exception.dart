@@ -6,6 +6,8 @@ enum ApiHataTuru {
   bulunamadi,
   sunucu,
   gecersizVeri,
+  girisBasarisiz,
+  kayitBasarisiz,
   bilinmeyen,
 }
 
@@ -28,10 +30,14 @@ class ApiException implements Exception {
       'Sunucuya bağlanılamadı. Web API çalışıyor mu kontrol edin.',
     ApiHataTuru.zamanAsimi =>
       'Sunucu zamanında yanıt vermedi. Lütfen tekrar deneyin.',
-    ApiHataTuru.yetkisiz => 'Bu işlem için giriş yapmanız gerekiyor.',
+    ApiHataTuru.yetkisiz =>
+      'Kıyafetlerini görmek için giriş yapman gerekiyor.',
     ApiHataTuru.bulunamadi => 'İstenen kayıt veya adres bulunamadı.',
     ApiHataTuru.sunucu => 'Sunucuda bir hata oluştu (kod: $durumKodu).',
     ApiHataTuru.gecersizVeri => 'Sunucudan gelen veri okunamadı.',
+    ApiHataTuru.girisBasarisiz => 'E-posta veya şifre hatalı.',
+    ApiHataTuru.kayitBasarisiz =>
+      'Kayıt tamamlanamadı. Bu e-posta adresi zaten kayıtlı olabilir.',
     ApiHataTuru.bilinmeyen => 'Beklenmeyen bir hata oluştu.',
   };
 

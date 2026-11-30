@@ -5,7 +5,9 @@ import '../logic/gardirop_islemleri.dart';
 import '../models/clothing_item.dart';
 import '../services/api_exception.dart';
 import '../services/kiyafet_repository.dart';
+import '../services/oturum_servisi.dart';
 import '../widgets/kiyafet_karti.dart';
+import 'giris_sayfasi.dart';
 import 'kiyafet_detay_sayfasi.dart';
 
 /// Ekranın hangi durumda olduğunu belirtir.
@@ -13,7 +15,7 @@ enum _YuklemeDurumu { yukleniyor, hazir, hata }
 
 /// Gardırobum ekranı: veriyi yükler, arama ve kategori filtresi uygular.
 class GardirobumSayfasi extends StatefulWidget {
-  const GardirobumSayfasi({super.key, this.repository});
+  const GardirobumSayfasi({super.key, this.repository, this.oturum});
 
   /// Ana sayfadan Navigator.pushNamed ile açılırken kullanılan rota adı.
   static const String routeName = '/gardirobum';
@@ -21,6 +23,9 @@ class GardirobumSayfasi extends StatefulWidget {
   /// Veri kaynağı. Verilmezse Web API kullanılır.
   /// (Testlerde sahte veya yerel kaynak verilebilir.)
   final KiyafetRepository? repository;
+
+  /// 4. HAFTA: Giriş/çıkış işlemleri. null ise giriş düğmeleri gösterilmez.
+  final OturumServisi? oturum;
 
   @override
   State<GardirobumSayfasi> createState() => _GardirobumSayfasiState();
@@ -106,6 +111,26 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
     _kiyafetleriYukle();
   }
 
+  /// 401 (giriş gerekli) hatasında giriş ekranını açar; başarılı girişte
+  /// kıyafetleri yeniden yükler.
+  Future<void> _girisSayfasinaGit() async {
+    final oturum = widget.oturum;
+    if (oturum == null) return;
+
+    final girisYapildi = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => GirisSayfasi(oturum: oturum)),
+    );
+    if (girisYapildi == true && mounted) {
+      _kiyafetleriYukle();
+    }
+  }
+
+  void _cikisYap() {
+    widget.oturum?.cikisYap();
+    _kiyafetleriYukle();
+  }
+
   void _aramayiTemizle() {
     _aramaController.clear();
     setState(() => _arama = '');
@@ -130,6 +155,15 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
         title: const Text('Gardırobum'),
         centerTitle: true,
         actions: [
+          if (widget.oturum?.girisYapildi ?? false)
+            IconButton(
+              key: const Key('cikisButonu'),
+              tooltip: 'Çıkış yap',
+              icon: const Icon(Icons.logout),
+              onPressed: _durum == _YuklemeDurumu.yukleniyor
+                  ? null
+                  : _cikisYap,
+            ),
           IconButton(
             key: const Key('yenileButonu'),
             tooltip: 'Yenile',
@@ -152,6 +186,10 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
         return _HataGorunumu(
           hata: _hata!,
           tekrarDene: _kiyafetleriYukle,
+          girisYap:
+              _hata!.tur == ApiHataTuru.yetkisiz && widget.oturum != null
+              ? _girisSayfasinaGit
+              : null,
           ornekVeriyleDevamEt: _repository is OrnekVeriRepository
               ? null
               : _ornekVeriyleDevamEt,
@@ -295,11 +333,15 @@ class _HataGorunumu extends StatelessWidget {
   const _HataGorunumu({
     required this.hata,
     required this.tekrarDene,
+    required this.girisYap,
     required this.ornekVeriyleDevamEt,
   });
 
   final ApiException hata;
   final VoidCallback tekrarDene;
+
+  /// null değilse "Giriş yap" düğmesi gösterilir (401 durumunda).
+  final VoidCallback? girisYap;
 
   /// null ise "örnek verilerle devam et" düğmesi gösterilmez.
   final VoidCallback? ornekVeriyleDevamEt;
@@ -315,7 +357,11 @@ class _HataGorunumu extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              hata.baglantiHatasiMi ? Icons.wifi_off : Icons.error_outline,
+              hata.tur == ApiHataTuru.yetkisiz
+                  ? Icons.lock_outline
+                  : hata.baglantiHatasiMi
+                  ? Icons.wifi_off
+                  : Icons.error_outline,
               size: 64,
               color: renkler.error,
             ),
@@ -341,12 +387,27 @@ class _HataGorunumu extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 20),
-            FilledButton.icon(
-              key: const Key('tekrarDeneButonu'),
-              onPressed: tekrarDene,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Tekrar dene'),
-            ),
+            if (girisYap != null) ...[
+              FilledButton.icon(
+                key: const Key('girisYapButonu'),
+                onPressed: girisYap,
+                icon: const Icon(Icons.login),
+                label: const Text('Giriş yap'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('tekrarDeneButonu'),
+                onPressed: tekrarDene,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Tekrar dene'),
+              ),
+            ] else
+              FilledButton.icon(
+                key: const Key('tekrarDeneButonu'),
+                onPressed: tekrarDene,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Tekrar dene'),
+              ),
             if (ornekVeriyleDevamEt != null)
               TextButton(
                 key: const Key('ornekVeriButonu'),

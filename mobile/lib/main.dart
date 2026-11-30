@@ -1,18 +1,42 @@
 import 'package:flutter/material.dart';
 
 import 'screens/gardirobum_sayfasi.dart';
+import 'screens/giris_sayfasi.dart';
+import 'services/api_client.dart';
 import 'services/kiyafet_repository.dart';
+import 'services/oturum_servisi.dart';
 
 void main() {
   runApp(const DigitalGardropApp());
 }
 
-class DigitalGardropApp extends StatelessWidget {
-  const DigitalGardropApp({super.key, this.repository});
+class DigitalGardropApp extends StatefulWidget {
+  const DigitalGardropApp({super.key, this.repository, this.oturum});
 
   /// 4. HAFTA: Gardirobum ekraninin veri kaynagi.
   /// Verilmezse Web API kullanilir; testlerde yerel kaynak verilir.
   final KiyafetRepository? repository;
+
+  /// 4. HAFTA: Giris/kayit islemleri. Verilmezse Web API kullanilir.
+  final OturumServisi? oturum;
+
+  @override
+  State<DigitalGardropApp> createState() => _DigitalGardropAppState();
+}
+
+class _DigitalGardropAppState extends State<DigitalGardropApp> {
+  // Giris ile alinan oturum cerezinin kiyafet isteklerinde de kullanilmasi
+  // icin oturum servisi ve veri kaynagi ayni ApiClient'i paylasir.
+  final ApiClient _api = ApiClient();
+  late final OturumServisi _oturum = widget.oturum ?? OturumServisi(_api);
+  late final KiyafetRepository _repository =
+      widget.repository ?? ApiKiyafetRepository(_api);
+
+  @override
+  void dispose() {
+    _api.kapat();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +52,9 @@ class DigitalGardropApp extends StatelessWidget {
       routes: {
         '/': (context) => const AnaSayfa(),
         GardirobumSayfasi.routeName: (context) =>
-            GardirobumSayfasi(repository: repository),
+            GardirobumSayfasi(repository: _repository, oturum: _oturum),
+        // 4. HAFTA: Giris ekrani
+        GirisSayfasi.routeName: (context) => GirisSayfasi(oturum: _oturum),
       },
     );
   }
@@ -148,6 +174,30 @@ class AnaSayfa extends StatelessWidget {
                   ),
                   icon: const Icon(Icons.checkroom),
                   label: const Text('Gardırobumu Aç'),
+                ),
+              ),
+
+              // 4. HAFTA: Giris / kayit ekranina gecis
+              Center(
+                child: TextButton.icon(
+                  key: const Key('girisSayfasiButonu'),
+                  onPressed: () async {
+                    final girisYapildi = await Navigator.pushNamed(
+                      context,
+                      GirisSayfasi.routeName,
+                    );
+                    if (girisYapildi == true && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Giriş yapıldı. Gardırobunu açabilirsin.',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.login),
+                  label: const Text('Giriş yap / Kayıt ol'),
                 ),
               ),
 

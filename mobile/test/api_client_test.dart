@@ -182,15 +182,87 @@ void main() {
     });
   });
 
-  test('kategorileriGetir kategori listesini çözer', () async {
+  // 4. HAFTA EKLERI: oturum cerezi, 401/302 ve gorsel adresi
+
+  test('API isteğinde X-Requested-With başlığı gönderilir', () async {
+    late http.Request gonderilen;
+    final repo = _repository((istek) async {
+      gonderilen = istek;
+      return _jsonYanit([]);
+    });
+
+    await repo.kiyafetleriGetir();
+
+    // Bu baslik sayesinde backend giris sayfasina yonlendirmek yerine 401 doner.
+    expect(gonderilen.headers['X-Requested-With'], 'XMLHttpRequest');
+    expect(gonderilen.followRedirects, isFalse);
+  });
+
+  test('giriş sayfasına 302 yönlendirmesi -> yetkisiz hatası', () async {
+    final repo = _repository(
+      (_) async => http.Response(
+        '',
+        302,
+        headers: {'location': '/Account/Login?ReturnUrl=%2Fapi%2Fclothingitems'},
+      ),
+    );
+    await expectLater(
+      repo.kiyafetleriGetir(),
+      _apiHatasi(ApiHataTuru.yetkisiz),
+    );
+  });
+
+  test('sunucunun verdiği çerezler saklanır ve sonraki isteğe eklenir', () async {
+    final gelenCerezler = <String?>[];
+    final api = ApiClient(
+      tabanAdres: _tabanAdres,
+      client: MockClient((istek) async {
+        gelenCerezler.add(istek.headers['Cookie']);
+        return http.Response.bytes(
+          utf8.encode('[]'),
+          200,
+          headers: {
+            'set-cookie':
+                '${ApiClient.oturumCerezAdi}=CfDJ8abc; path=/; httponly, '
+                'diger=1; path=/',
+          },
+        );
+      }),
+    );
+
+    expect(api.oturumVar, isFalse);
+    await api.getJson('/api/clothingitems');
+    expect(api.oturumVar, isTrue);
+    await api.getJson('/api/clothingitems');
+
+    expect(gelenCerezler.first, isNull);
+    expect(gelenCerezler.last, contains('${ApiClient.oturumCerezAdi}=CfDJ8abc'));
+    expect(gelenCerezler.last, contains('diger=1'));
+
+    api.oturumuKapat();
+    expect(api.oturumVar, isFalse);
+  });
+
+  test('göreli görsel adresi tam adrese çevrilir', () async {
+    final api = ApiClient(tabanAdres: _tabanAdres, client: MockClient((_) async => _jsonYanit([])));
+
+    expect(
+      api.gorselAdresiniCoz('/uploads/clothing/1/a.jpg'),
+      '$_tabanAdres/uploads/clothing/1/a.jpg',
+    );
+    expect(api.gorselAdresiniCoz('https://cdn.ornek.com/b.jpg'), 'https://cdn.ornek.com/b.jpg');
+    expect(api.gorselAdresiniCoz(''), isNull);
+    expect(api.gorselAdresiniCoz(null), isNull);
+  });
+
+  test('repository göreli görsel adreslerini tam adrese çevirir', () async {
     final repo = _repository(
       (_) async => _jsonYanit([
-        {'id': 1, 'name': 'Üst Giyim'},
-        {'id': 3, 'name': 'Ayakkabı'},
+        {'id': 1, 'name': 'Ceket', 'imageUrl': '/uploads/clothing/7/ceket.jpg'},
       ]),
     );
 
-    final kategoriler = await repo.kategorileriGetir();
-    expect(kategoriler.map((k) => k.name).toList(), ['Üst Giyim', 'Ayakkabı']);
+    final liste = await repo.kiyafetleriGetir();
+    expect(liste.single.imageUrl, '$_tabanAdres/uploads/clothing/7/ceket.jpg');
   });
 }

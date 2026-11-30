@@ -70,6 +70,28 @@ class ClothingItem {
     'userId': userId,
   };
 
+  /// Yalnızca verilen alanları değiştirilmiş yeni bir kopya döndürür.
+  ClothingItem copyWith({
+    String? name,
+    String? category,
+    String? color,
+    String? season,
+    String? style,
+    String? imageUrl,
+  }) {
+    return ClothingItem(
+      id: id,
+      name: name ?? this.name,
+      category: category ?? this.category,
+      color: color ?? this.color,
+      season: season ?? this.season,
+      style: style ?? this.style,
+      imageUrl: imageUrl ?? this.imageUrl,
+      categoryId: categoryId,
+      userId: userId,
+    );
+  }
+
   @override
   bool operator ==(Object other) =>
       other is ClothingItem &&

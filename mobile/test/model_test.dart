@@ -147,4 +147,25 @@ void main() {
       expect(() => Category.fromJson({'id': 3}), throwsFormatException);
     });
   });
+
+  test('copyWith yalnızca verilen alanı değiştirir', () {
+    const kiyafet = ClothingItem(
+      id: 1,
+      name: 'Tişört',
+      category: 'Üst Giyim',
+      color: 'Siyah',
+      season: 'Yaz',
+      style: 'Günlük',
+      categoryId: 1,
+      userId: 3,
+    );
+
+    final kopya = kiyafet.copyWith(imageUrl: 'http://x/a.jpg');
+
+    expect(kopya.imageUrl, 'http://x/a.jpg');
+    expect(kopya.id, kiyafet.id);
+    expect(kopya.name, kiyafet.name);
+    expect(kopya.userId, 3);
+    expect(kiyafet.imageUrl, isNull);
+  });
 }

@@ -1,5 +1,4 @@
 import '../data/ornek_kiyafetler.dart';
-import '../models/category.dart';
 import '../models/clothing_item.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
@@ -31,25 +30,14 @@ class ApiKiyafetRepository extends KiyafetRepository {
   Future<List<ClothingItem>> kiyafetleriGetir() async {
     final json = await _api.getJson('/api/clothingitems');
     try {
-      return kiyafetListesiniCoz(json);
-    } on FormatException catch (hata) {
-      throw ApiException(ApiHataTuru.gecersizVeri, ayrinti: hata.message);
-    }
-  }
-
-  /// Kategori uç noktası web ekibince eklendiğinde kullanılacak.
-  Future<List<Category>> kategorileriGetir() async {
-    final json = await _api.getJson('/api/categories');
-    if (json is! List) {
-      throw const ApiException(
-        ApiHataTuru.gecersizVeri,
-        ayrinti: 'Kategori listesi bekleniyordu.',
-      );
-    }
-    try {
-      return json
-          .whereType<Map<String, dynamic>>()
-          .map(Category.fromJson)
+      // Sunucu gorsel adresini "/uploads/..." gibi goreli verir;
+      // Image.network icin tam adrese cevrilir.
+      return kiyafetListesiniCoz(json)
+          .map(
+            (kiyafet) => kiyafet.copyWith(
+              imageUrl: _api.gorselAdresiniCoz(kiyafet.imageUrl),
+            ),
+          )
           .toList();
     } on FormatException catch (hata) {
       throw ApiException(ApiHataTuru.gecersizVeri, ayrinti: hata.message);
