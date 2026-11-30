@@ -60,3 +60,37 @@ String? kullaniciAdiDogrula(String? deger) {
   }
   return null;
 }
+
+// 5. HAFTA: Kiyafet formu kurallari (web ClothingItemApiRequest ile ayni)
+
+/// Kıyafet adı: zorunlu, 3–80 karakter.
+String? kiyafetAdiDogrula(String? deger) {
+  final ad = deger?.trim() ?? '';
+  if (ad.isEmpty) {
+    return 'Kıyafet adı zorunludur.';
+  }
+  if (ad.length < 3 || ad.length > 80) {
+    return 'Kıyafet adı 3–80 karakter olmalıdır.';
+  }
+  return null;
+}
+
+/// Renk: zorunlu, en fazla 30 karakter.
+String? renkDogrula(String? deger) {
+  final renk = deger?.trim() ?? '';
+  if (renk.isEmpty) {
+    return 'Renk zorunludur.';
+  }
+  if (renk.length > 30) {
+    return 'Renk en fazla 30 karakter olabilir.';
+  }
+  return null;
+}
+
+/// Kategori seçilmiş olmalı.
+String? kategoriDogrula(int? kategoriId) =>
+    kategoriId == null ? 'Kategori seçiniz.' : null;
+
+/// Açılır listeden (mevsim, stil) seçim yapılmış olmalı.
+String? secimDogrula(String? deger, String alanAdi) =>
+    (deger == null || deger.isEmpty) ? '$alanAdi zorunludur.' : null;

@@ -9,6 +9,8 @@ import 'package:digital_gardrop_mobile/models/clothing_item.dart';
 import 'package:digital_gardrop_mobile/screens/gardirobum_sayfasi.dart';
 import 'package:digital_gardrop_mobile/screens/giris_sayfasi.dart';
 import 'package:digital_gardrop_mobile/screens/kayit_sayfasi.dart';
+import 'package:digital_gardrop_mobile/screens/kiyafet_form_sayfasi.dart';
+import 'package:digital_gardrop_mobile/models/kiyafet_form_verisi.dart';
 import 'package:digital_gardrop_mobile/screens/kiyafet_detay_sayfasi.dart';
 import 'package:digital_gardrop_mobile/services/api_client.dart';
 import 'package:digital_gardrop_mobile/services/api_exception.dart';
@@ -405,6 +407,156 @@ void main() {
     expect(find.text('Kayıt başarılı. Şimdi giriş yapabilirsin.'), findsOneWidget);
     expect(find.text('can@ornek.com'), findsOneWidget);
   });
+
+  // 5. HAFTA TESTLERI: ekleme / duzenleme / silme
+
+  testWidgets('Kıyafet ekleme: boş form doğrulanır, kayıt listeye eklenir', (
+    WidgetTester tester,
+  ) async {
+    final repo = OrnekVeriRepository(kiyafetler: const []);
+    await tester.pumpWidget(
+      MaterialApp(home: GardirobumSayfasi(repository: repo)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('ekleButonu')));
+    await tester.pumpAndSettle();
+    expect(find.text('Kıyafet Ekle'), findsWidgets);
+
+    // 1) Bos form: tum alan hatalari gorunur, kayit yapilmaz.
+    await _dokun(tester, const Key('formKaydet'));
+    expect(find.text('Kıyafet adı zorunludur.'), findsOneWidget);
+    expect(find.text('Kategori seçiniz.'), findsOneWidget);
+    expect(find.text('Renk zorunludur.'), findsOneWidget);
+    expect(find.text('Mevsim zorunludur.'), findsOneWidget);
+    expect(find.text('Stil zorunludur.'), findsOneWidget);
+    expect(await repo.kiyafetleriGetir(), isEmpty);
+
+    // 2) Form doldurulur ve kaydedilir.
+    await tester.enterText(find.byKey(const Key('formAd')), 'Yeşil Kazak');
+    await _sec(tester, const Key('formKategori'), 'Üst Giyim');
+    await tester.enterText(find.byKey(const Key('formRenk')), 'Yeşil');
+    await _sec(tester, const Key('formMevsim'), 'Kış');
+    await _sec(tester, const Key('formStil'), 'Günlük');
+    await _dokun(tester, const Key('formKaydet'));
+
+    // 3) Listeye donulur, kayit sunucudan (burada bellekten) yeniden alinir.
+    expect(find.byKey(const Key('aramaAlani')), findsOneWidget);
+    expect(find.text('Yeşil Kazak'), findsOneWidget);
+    expect(find.text('Kıyafet eklendi.'), findsOneWidget);
+    expect((await repo.kiyafetleriGetir()).single.category, 'Üst Giyim');
+  });
+
+  testWidgets('Detayda düzenleme ve onaylı silme', (WidgetTester tester) async {
+    final repo = OrnekVeriRepository(
+      kiyafetler: const [
+        ClothingItem(
+          id: 1,
+          name: 'Mavi Kot',
+          category: 'Alt Giyim',
+          categoryId: 2,
+          color: 'Mavi',
+          season: 'Yaz',
+          style: 'Günlük',
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: GardirobumSayfasi(repository: repo)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Mavi Kot'));
+    await tester.pumpAndSettle();
+
+    // Duzenleme: form mevcut degerlerle dolu gelir.
+    await tester.tap(find.byKey(const Key('duzenleButonu')));
+    await tester.pumpAndSettle();
+    expect(find.text('Kıyafeti Düzenle'), findsOneWidget);
+    expect(find.text('Mavi Kot'), findsOneWidget);
+    expect(find.text('Alt Giyim'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('formAd')), 'Açık Mavi Kot');
+    await _dokun(tester, const Key('formKaydet'));
+
+    // Detay sunucudan yeniden alinan guncel kaydi gosterir.
+    expect(find.text('Kıyafet Detayı'), findsOneWidget);
+    expect(find.text('Açık Mavi Kot'), findsOneWidget);
+    expect(find.text('Kıyafet güncellendi.'), findsOneWidget);
+
+    // Silme: once vazgec, kayit durur.
+    await tester.tap(find.byKey(const Key('silButonu')));
+    await tester.pumpAndSettle();
+    expect(find.text('Kıyafeti sil'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('silmeIptal')));
+    await tester.pumpAndSettle();
+    expect(await repo.kiyafetleriGetir(), hasLength(1));
+
+    // Sonra onayla: listeye donulur ve liste bos gorunur.
+    await tester.tap(find.byKey(const Key('silButonu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('silmeOnay')));
+    await tester.pumpAndSettle();
+
+    expect(await repo.kiyafetleriGetir(), isEmpty);
+    expect(find.text('Kıyafet silindi.'), findsOneWidget);
+    expect(
+      find.text('Gardırobun boş. İlk kıyafetini eklediğinde burada görünecek.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Sunucu 400 dönerse formda açıklama gösterilir', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: KiyafetFormSayfasi(repository: _ReddedenRepository())),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('formAd')), 'Yeşil Kazak');
+    await _sec(tester, const Key('formKategori'), 'Aksesuar');
+    await tester.enterText(find.byKey(const Key('formRenk')), 'Yeşil');
+    await _sec(tester, const Key('formMevsim'), 'Yaz');
+    await _sec(tester, const Key('formStil'), 'Spor');
+    await _dokun(tester, const Key('formKaydet'));
+
+    expect(find.byKey(const Key('formKayitHatasi')), findsOneWidget);
+    expect(find.text('Kayıt yapılamadı'), findsOneWidget);
+    expect(find.text('• Geçerli bir kategori seçiniz.'), findsOneWidget);
+    // Form acik kalir, kullanici duzeltebilir.
+    expect(find.text('Kıyafet Ekle'), findsOneWidget);
+  });
+}
+
+/// Görünür hâle getirip dokunur ve animasyonların bitmesini bekler.
+Future<void> _dokun(WidgetTester tester, Key anahtar) async {
+  final bulucu = find.byKey(anahtar);
+  await tester.ensureVisible(bulucu);
+  await tester.pumpAndSettle();
+  await tester.tap(bulucu);
+  await tester.pumpAndSettle();
+}
+
+/// Açılır listeyi açıp verilen seçeneği seçer.
+Future<void> _sec(WidgetTester tester, Key anahtar, String secenek) async {
+  await _dokun(tester, anahtar);
+  await tester.tap(find.text(secenek).last);
+  await tester.pumpAndSettle();
+}
+
+/// Her kaydı 400 doğrulama hatasıyla reddeden veri kaynağı.
+class _ReddedenRepository extends OrnekVeriRepository {
+  @override
+  Future<ClothingItem> kiyafetEkle(KiyafetFormVerisi veri) async {
+    throw const ApiException(
+      ApiHataTuru.dogrulama,
+      durumKodu: 400,
+      alanHatalari: {
+        'CategoryId': ['Geçerli bir kategori seçiniz.'],
+      },
+    );
+  }
 }
 
 /// Testlerde sunucuya gitmeyen sahte oturum servisi.

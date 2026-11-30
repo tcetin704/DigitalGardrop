@@ -8,6 +8,7 @@ import '../services/kiyafet_repository.dart';
 import '../services/oturum_servisi.dart';
 import '../widgets/kiyafet_karti.dart';
 import 'giris_sayfasi.dart';
+import 'kiyafet_form_sayfasi.dart';
 import 'kiyafet_detay_sayfasi.dart';
 
 /// Ekranın hangi durumda olduğunu belirtir.
@@ -64,7 +65,21 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
   }
 
   // 4. HAFTA: Yukleme -> basari / hata akisi
-  Future<void> _kiyafetleriYukle() async {
+  // 5. HAFTA: [sessiz] yenilemede liste ekranda kalir; hata olursa yalnizca
+  // mesaj gosterilir (ekleme/duzenleme/silme sonrasi ve asagi cekince).
+  Future<void> _kiyafetleriYukle({bool sessiz = false}) async {
+    if (sessiz && _durum == _YuklemeDurumu.hazir) {
+      try {
+        final liste = await _repository.kiyafetleriGetir();
+        if (!mounted) return;
+        setState(() => _kiyafetler = liste);
+      } on ApiException catch (hata) {
+        if (!mounted) return;
+        _mesajGoster('Liste yenilenemedi: ${hata.kullaniciMesaji}');
+      }
+      return;
+    }
+
     // initState'ten ilk cagrida durum zaten "yukleniyor"dur.
     if (_durum != _YuklemeDurumu.yukleniyor) {
       setState(() {
@@ -136,16 +151,45 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
     setState(() => _arama = '');
   }
 
-  void _detayaGit(ClothingItem kiyafet) {
-    Navigator.push(
+  void _mesajGoster(String mesaj) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(mesaj)));
+  }
+
+  /// 5. HAFTA: Detaydan dönünce liste sunucudan yeniden alınır
+  /// (düzenleme veya silme yapılmış olabilir).
+  Future<void> _detayaGit(ClothingItem kiyafet) async {
+    final sonuc = await Navigator.push<String>(
       context,
       MaterialPageRoute(
         builder: (_) => KiyafetDetaySayfasi(
           kiyafet: kiyafet,
           tumKiyafetler: _kiyafetler,
+          repository: _repository,
         ),
       ),
     );
+    if (!mounted) return;
+    if (sonuc == kiyafetSilindiSonucu) {
+      _mesajGoster('Kıyafet silindi.');
+    }
+    if (_repository.yazilabilir) {
+      await _kiyafetleriYukle(sessiz: true);
+    }
+  }
+
+  /// 5. HAFTA: Ekleme formunu açar; kayıt başarılıysa listeyi yeniler.
+  Future<void> _kiyafetEkle() async {
+    final kaydedildi = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => KiyafetFormSayfasi(repository: _repository),
+      ),
+    );
+    if (kaydedildi != true || !mounted) return;
+    _mesajGoster('Kıyafet eklendi.');
+    await _kiyafetleriYukle(sessiz: true);
   }
 
   @override
@@ -175,6 +219,15 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
         ],
       ),
       body: SafeArea(child: _govde()),
+      floatingActionButton:
+          _durum == _YuklemeDurumu.hazir && _repository.yazilabilir
+          ? FloatingActionButton.extended(
+              key: const Key('ekleButonu'),
+              onPressed: _kiyafetEkle,
+              icon: const Icon(Icons.add),
+              label: const Text('Kıyafet Ekle'),
+            )
+          : null,
     );
   }
 
@@ -283,26 +336,41 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
           ),
         ),
 
-        // LISTE VEYA BOS SONUC
+        // LISTE VEYA BOS SONUC (5. HAFTA: asagi cekerek yenileme)
         Expanded(
-          child: sonuclar.isEmpty
-              ? _BosSonuc(
-                  mesaj: bosSonucMesaji(
-                    arama: _arama,
-                    kategori: _secilenKategori,
+          child: RefreshIndicator(
+            onRefresh: () => _kiyafetleriYukle(sessiz: true),
+            child: sonuclar.isEmpty
+                ? LayoutBuilder(
+                    builder: (context, alan) => ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: [
+                        SizedBox(
+                          height: alan.maxHeight,
+                          child: _BosSonuc(
+                            mesaj: bosSonucMesaji(
+                              arama: _arama,
+                              kategori: _secilenKategori,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    // Alttaki bosluk: "Kiyafet Ekle" dugmesi son karti ortmesin.
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
+                    itemCount: sonuclar.length,
+                    itemBuilder: (context, index) {
+                      final kiyafet = sonuclar[index];
+                      return KiyafetKarti(
+                        kiyafet: kiyafet,
+                        onTap: () => _detayaGit(kiyafet),
+                      );
+                    },
                   ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: sonuclar.length,
-                  itemBuilder: (context, index) {
-                    final kiyafet = sonuclar[index];
-                    return KiyafetKarti(
-                      kiyafet: kiyafet,
-                      onTap: () => _detayaGit(kiyafet),
-                    );
-                  },
-                ),
+          ),
         ),
       ],
     );

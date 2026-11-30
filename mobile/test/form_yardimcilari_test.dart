@@ -93,4 +93,26 @@ void main() {
       expect(kullaniciAdiDogrula('a' * 81), isNotNull);
     });
   });
+
+  group('kıyafet formu doğrulama (5. hafta, web ile aynı)', () {
+    test('kıyafet adı 3–80 karakter', () {
+      expect(kiyafetAdiDogrula(''), 'Kıyafet adı zorunludur.');
+      expect(kiyafetAdiDogrula('ab'), 'Kıyafet adı 3–80 karakter olmalıdır.');
+      expect(kiyafetAdiDogrula('a' * 81), isNotNull);
+      expect(kiyafetAdiDogrula(' Kot '), isNull);
+    });
+
+    test('renk zorunlu, en fazla 30 karakter', () {
+      expect(renkDogrula(null), 'Renk zorunludur.');
+      expect(renkDogrula('a' * 31), 'Renk en fazla 30 karakter olabilir.');
+      expect(renkDogrula('Lacivert'), isNull);
+    });
+
+    test('kategori ve açılır liste seçimleri', () {
+      expect(kategoriDogrula(null), 'Kategori seçiniz.');
+      expect(kategoriDogrula(3), isNull);
+      expect(secimDogrula(null, 'Mevsim'), 'Mevsim zorunludur.');
+      expect(secimDogrula('Yaz', 'Mevsim'), isNull);
+    });
+  });
 }

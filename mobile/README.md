@@ -140,6 +140,8 @@ lib/
   models/clothing_item.dart          Kıyafet modeli (fromJson / toJson)
   models/category.dart               Kategori modeli
   models/json_yardimcilari.dart      Güvenli JSON alan okuma
+  models/kiyafet_form_verisi.dart    Ekleme/düzenleme isteği gövdesi
+  data/secenekler.dart               Kategori, mevsim ve stil seçenekleri
   logic/gardirop_islemleri.dart      Filtreleme, kontrol akışı, koleksiyonlar
   logic/form_dogrulama.dart          Giriş/kayıt form kuralları
   services/api_ayarlari.dart         Taban adres ve zaman aşımı
@@ -153,6 +155,7 @@ lib/
   screens/kiyafet_detay_sayfasi.dart Kıyafet detayı
   screens/giris_sayfasi.dart         Giriş ekranı
   screens/kayit_sayfasi.dart         Kayıt ekranı
+  screens/kiyafet_form_sayfasi.dart  Kıyafet ekleme / düzenleme formu
 dartpad/
   hafta1_merhaba_dunya.dart          1. hafta DartPad ilk program
 test/
@@ -163,6 +166,7 @@ test/
   api_client_test.dart               MockClient ile API, çerez, hata testleri
   oturum_servisi_test.dart           Giriş / kayıt akışı testleri
   form_yardimcilari_test.dart        Antiforgery, çerez ve form doğrulama
+  kiyafet_crud_test.dart             Ekleme / düzenleme / silme ve kategoriler
 tool/
   mock_api_sunucu.dart               Sahte Web API
 docs/
@@ -231,3 +235,35 @@ docs/
 - **Testler:** Model, API (MockClient ile 200/302/401/404/500, zaman aşımı,
   bağlantı hatası, geçersiz JSON, çerez), giriş/kayıt akışı, form doğrulama
   ve ekran testleri.
+
+### 5. Hafta (Lider: İhsan Emir Kantar, sorumlu üye: Hüseyin Can Özdüzen)
+- **Tam CRUD (Web API üzerinden):** `GET /api/clothingitems` (liste),
+  `GET /{id}` (detay), `POST` (ekleme), `PUT /{id}` (düzenleme),
+  `DELETE /{id}` (silme). Yazma isteklerinde backend'in istediği antiforgery
+  anahtarı `/api/clothingitems/antiforgery-token` adresinden alınır ve
+  `RequestVerificationToken` başlığıyla gönderilir.
+- **Ekleme/düzenleme formu** (`screens/kiyafet_form_sayfasi.dart`): `Form`,
+  `FormState`, `TextFormField` ve `DropdownButtonFormField`. Kurallar web
+  `ClothingItemApiRequest` ile aynı: ad 3–80 karakter, renk en fazla 30
+  karakter, kategori, mevsim ve stil zorunlu.
+- **Sunucu doğrulaması:** Backend 400 ve ModelState hataları döndürürse
+  alan mesajları formda listelenir. 404 ve bağlantı yok durumları kullanıcıya
+  açıklanır.
+- **Güvenli (iyimser olmayan) güncelleme:** Liste ve detay yalnızca sunucu
+  kaydı onayladıktan sonra yeniden yüklenir. Detay düzenlemeden sonra
+  `GET /{id}` ile güncellenir. Listede aşağı çekerek yenileme var.
+- **Yükleme ve geri bildirim:** Kaydet düğmesinde yükleniyor göstergesi,
+  başarı/başarısızlık mesajları ve silme onay diyaloğu.
+- **Kategoriler:** Form önce `/api/categories` adresini dener. Backend'de bu
+  uç nokta henüz olmadığı için (404) veritabanı tohum verisindeki 5 kategori
+  kullanılır. Uç nokta eklendiğinde mobilde değişiklik gerekmez.
+- **Fotoğraf:** Mevcut fotoğraflar gösterilir, düzenlemede korunur.
+  Fotoğraf yükleme için backend'de API uç noktası olmadığından bu hafta
+  eklenmedi; `image_picker` değerlendirmesi `docs/api_sozlesmesi.md`
+  dosyasında.
+- **Sahte API:** `tool/mock_api_sunucu.dart` artık ekleme, düzenleme, silme,
+  antiforgery ve 400 doğrulama yanıtlarını da gerçek backend gibi taklit eder.
+- **Testler:** CRUD istekleri, antiforgery başlığı ve yenileme, 400 alan
+  hataları, göreli görsel adresi, kategori yedeği, bellekte CRUD, form
+  kuralları ve ekleme / düzenleme / onaylı silme ekran testleri.
+

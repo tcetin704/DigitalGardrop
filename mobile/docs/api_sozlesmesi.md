@@ -75,27 +75,78 @@ Yeni kayıt olan kullanıcının listesi boş gelir.
 | `id`       | `int`     | 1: Üst Giyim, 2: Alt Giyim, 3: Ayakkabı, 4: Dış Giyim, 5: Aksesuar |
 | `name`     | `String`  | Benzersiz |
 
-Backend'de **`/api/categories` uç noktası yok**. Mobil uygulama bu adresi
-çağırmaz. Kategori çipleri gelen kıyafetlerin `category` alanından üretilir
-(`filtreKategorileri`). `Category` sınıfı ileride uç nokta eklenirse
-kullanılmak üzere modellenmiştir.
+Backend'de **`/api/categories` uç noktası yok**. Gardırobum ekranındaki
+kategori çipleri gelen kıyafetlerin `category` alanından üretilir
+(`filtreKategorileri`). 5. haftadaki ekleme/düzenleme formu önce
+`/api/categories` adresini dener. 404 gelirse veritabanı tohum verisindeki
+5 kategoriyi (`lib/data/secenekler.dart`) kullanır. Uç nokta eklendiğinde
+form otomatik olarak gerçek listeye geçer.
 
 ## Uç noktalar
 
 | Metot  | Yol                                     | Başarılı yanıt  | Mobilde kullanım |
 |--------|-----------------------------------------|-----------------|------------------|
 | GET    | `/api/clothingitems`                    | 200 + liste     | Gardırobum listesi (4. hafta) ✅ |
-| GET    | `/api/clothingitems/{id}`               | 200 / 404       | Kıyafet detayı (5. hafta) |
-| GET    | `/api/clothingitems/antiforgery-token`  | 200 `{ requestToken }` | POST/PUT öncesi (5. hafta) |
-| POST   | `/api/clothingitems`                    | 201 / 400       | Kıyafet ekleme (5. hafta) |
-| PUT    | `/api/clothingitems/{id}`               | 204 / 400 / 404 | Kıyafet düzenleme (5. hafta) |
-| DELETE | `/api/clothingitems/{id}`               | 204 / 404       | Kıyafet silme (5. hafta) |
+| GET    | `/api/clothingitems/{id}`               | 200 / 404       | Kıyafet detayı (5. hafta) ✅ |
+| GET    | `/api/clothingitems/antiforgery-token`  | 200 `{ requestToken }` | POST/PUT/DELETE öncesi (5. hafta) ✅ |
+| POST   | `/api/clothingitems`                    | 201 / 400       | Kıyafet ekleme (5. hafta) ✅ |
+| PUT    | `/api/clothingitems/{id}`               | 204 / 400 / 404 | Kıyafet düzenleme (5. hafta) ✅ |
+| DELETE | `/api/clothingitems/{id}`               | 204 / 404       | Kıyafet silme (5. hafta) ✅ |
 
-Hepsi `[Authorize]` ile korunur. POST ve PUT `[ValidateAntiForgeryToken]`
-ister. 5. haftada önce `antiforgery-token` alınacak ve
-`RequestVerificationToken` başlığıyla gönderilecek (ASP.NET Core varsayılan
-başlık adı). İstek gövdesi `ClothingItemApiRequest`: `name`, `categoryId`,
-`color`, `season`, `style`, `imageUrl`.
+Hepsi `[Authorize]` ile korunur. POST, PUT ve DELETE
+`[ValidateAntiForgeryToken]` ister. Mobil uygulama anahtarı
+`antiforgery-token` adresinden alır ve `RequestVerificationToken` başlığıyla
+gönderir. Anahtar oturuma bağlıdır; giriş/çıkışta yenilenir. Sunucu anahtarı
+reddederse (`errors` alanı olmayan 400) yeni anahtarla bir kez daha denenir.
+
+İstek gövdesi (`ClothingItemApiRequest`):
+
+```json
+{
+  "name": "Yeşil Kazak",
+  "categoryId": 1,
+  "color": "Yeşil",
+  "season": "Kış",
+  "style": "Günlük",
+  "imageUrl": null
+}
+```
+
+Kategori adı gönderilmez, sunucu `categoryId` ile bulur. Düzenlemede
+`imageUrl` sunucunun sakladığı göreli biçimde (`/uploads/...`) geri
+gönderilir.
+
+Doğrulama hatası (400, ProblemDetails):
+
+```json
+{
+  "title": "One or more validation errors occurred.",
+  "status": 400,
+  "errors": {
+    "Name": ["Kıyafet adı zorunludur."],
+    "CategoryId": ["Geçerli bir kategori seçiniz."]
+  }
+}
+```
+
+Mobil formda aynı kurallar (`lib/logic/form_dogrulama.dart`) istek
+gönderilmeden önce de uygulanır.
+
+## Fotoğraf yükleme (image_picker değerlendirmesi)
+
+- Web projesinde fotoğraf yükleme yalnızca MVC formunda
+  (`LocalImageStorage`, `/uploads/clothing/{kullanıcı}/...`) var.
+  `ClothingItemApiRequest` yalnızca `imageUrl` metni alıyor, dosya kabul eden
+  bir API uç noktası yok.
+- Mobilde fotoğraf seçmek için `image_picker` paketi uygun. Ancak seçilen
+  dosyayı gönderecek bir uç nokta olmadan kullanılamaz.
+- Gereken backend işi: `multipart/form-data` kabul eden, web formuyla aynı
+  boyut ve tür kontrollerini yapan bir uç nokta, ör.
+  `POST /api/clothingitems/{id}/image`. Ardından mobilde `image_picker`,
+  iOS `NSPhotoLibraryUsageDescription` / `NSCameraUsageDescription` izin
+  metinleri ve `http.MultipartRequest` eklenecek.
+- 5. haftada mobil uygulama mevcut fotoğrafları gösterir ve düzenlemede
+  korur.
 
 ## Geliştirme ortamında taban adres
 
@@ -130,8 +181,11 @@ profilinden alınmıştır. Taban adreste gizli anahtar bulunmaz.
   varsayılanıyla camelCase döner (`id`, `name`, `categoryId`...).
 - [x] **Liste yanıtında `category` adı da dönüyor mu?** Evet, hem `category`
   hem `categoryId` dönüyor.
-- [x] **`/api/categories` uç noktası eklenecek mi?** Şu an yok. Mobil
-  uygulama bu adresi çağırmıyor, kategorileri kıyafet listesinden üretiyor.
+- [x] **`/api/categories` uç noktası eklenecek mi?** Şu an yok ve web
+  planında ayrı bir haftası tanımlı değil (teknoloji tablosunda "planlanan").
+  Gardırobum çipleri kategorileri kıyafet listesinden üretiyor. 5. hafta
+  formu önce `/api/categories` adresini deniyor, 404'te tohum verisindeki
+  5 kategoriyi kullanıyor.
 - [x] **Geliştirmede HTTP (5038) açık mı?** Evet. `http` profili
   `http://localhost:5038` adresini dinliyor. `https` profiliyle
   çalıştırılırsa HTTP istekleri 7174'e yönlendirilir, bu yüzden mobil test
