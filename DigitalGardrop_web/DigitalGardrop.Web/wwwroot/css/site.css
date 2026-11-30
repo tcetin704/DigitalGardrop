@@ -195,3 +195,58 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .wardrobe-item-card { transition: none; }
 }
+
+
+/* Hafta 4 - Stil filtresi ve responsive yerlesim */
+@media (min-width: 993px) {
+    .wardrobe-filter-grid {
+        grid-template-columns: repeat(14, minmax(0, 1fr));
+    }
+
+    .wardrobe-filter-action {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 640px) {
+    .wardrobe-filter-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .wardrobe-field,
+    .wardrobe-search-field {
+        grid-column: 1 / -1;
+        display: block;
+    }
+
+    .wardrobe-filter-action {
+        grid-column: 1 / -1;
+    }
+}
+
+
+/* Hafta 4 - Gardirob erisilebilirlik ve dar ekran */
+.wardrobe-page a:focus-visible,
+.wardrobe-page button:focus-visible,
+.wardrobe-page input:focus-visible,
+.wardrobe-page select:focus-visible {
+    outline: 3px solid #17697c;
+    outline-offset: 3px;
+}
+.wardrobe-item-content { min-width: 0; }
+.wardrobe-item-content h3 { overflow-wrap: anywhere; }
+.wardrobe-item-actions { flex-wrap: wrap; }
+@media (max-width: 640px) {
+    .wardrobe-filter-grid { grid-template-columns: minmax(0, 1fr); }
+    .wardrobe-field, .wardrobe-search-field, .wardrobe-filter-action {
+        grid-column: 1 / -1;
+    }
+    .wardrobe-field, .wardrobe-search-field { display: block; }
+    .wardrobe-filter-action .wardrobe-filter-btn { width: 100%; min-height: 44px; }
+    .wardrobe-item-actions .btn {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
