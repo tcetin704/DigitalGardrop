@@ -3,15 +3,23 @@ import 'package:flutter/material.dart';
 import '../data/ornek_kiyafetler.dart';
 import '../logic/gardirop_islemleri.dart';
 import '../models/clothing_item.dart';
+import '../services/api_exception.dart';
+import '../services/kiyafet_repository.dart';
 import '../widgets/kiyafet_karti.dart';
 import 'gardirobum_sayfasi.dart';
+import 'kiyafet_form_sayfasi.dart';
+
+/// Detay ekranından dönerken kıyafet silindiyse verilen sonuç.
+const String kiyafetSilindiSonucu = 'silindi';
 
 /// Seçilen kıyafetin ayrıntılarını gösteren ekran.
-class KiyafetDetaySayfasi extends StatelessWidget {
+/// 5. HAFTA: [repository] yazılabilirse düzenleme ve silme yapılabilir.
+class KiyafetDetaySayfasi extends StatefulWidget {
   const KiyafetDetaySayfasi({
     super.key,
     required this.kiyafet,
     this.tumKiyafetler = ornekKiyafetler,
+    this.repository,
   });
 
   final ClothingItem kiyafet;
@@ -19,7 +27,20 @@ class KiyafetDetaySayfasi extends StatelessWidget {
   /// "Aynı renkte" önerisini bulmak için kullanılan liste.
   final List<ClothingItem> tumKiyafetler;
 
-  void _gardirobaDon(BuildContext context) {
+  /// 5. HAFTA: Düzenleme/silme için veri kaynağı.
+  final KiyafetRepository? repository;
+
+  @override
+  State<KiyafetDetaySayfasi> createState() => _KiyafetDetaySayfasiState();
+}
+
+class _KiyafetDetaySayfasiState extends State<KiyafetDetaySayfasi> {
+  late ClothingItem _kiyafet = widget.kiyafet;
+  bool _islemde = false;
+
+  bool get _duzenlenebilir => widget.repository?.yazilabilir ?? false;
+
+  void _gardirobaDon() {
     // Arka arkaya birden fazla detay acildiysa hepsini kapatip
     // Gardirobum ekranina (veya ilk ekrana) geri doner.
     Navigator.popUntil(
@@ -29,22 +50,121 @@ class KiyafetDetaySayfasi extends StatelessWidget {
     );
   }
 
+  void _mesajGoster(String mesaj) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(mesaj)));
+  }
+
+  /// 5. HAFTA: Düzenleme formunu açar; kayıt başarılıysa güncel hali
+  /// sunucudan yeniden alır (GET /api/clothingitems/{id}).
+  Future<void> _duzenle() async {
+    final repository = widget.repository!;
+    final kaydedildi = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            KiyafetFormSayfasi(repository: repository, kiyafet: _kiyafet),
+      ),
+    );
+    if (kaydedildi != true || !mounted) return;
+
+    setState(() => _islemde = true);
+    try {
+      final guncel = await repository.kiyafetGetir(_kiyafet.id);
+      if (!mounted) return;
+      setState(() => _kiyafet = guncel);
+      _mesajGoster('Kıyafet güncellendi.');
+    } on ApiException catch (hata) {
+      if (!mounted) return;
+      _mesajGoster('Güncellendi, ancak yeniden yüklenemedi: '
+          '${hata.kullaniciMesaji}');
+    } finally {
+      if (mounted) setState(() => _islemde = false);
+    }
+  }
+
+  /// 5. HAFTA: Onay diyaloğundan sonra siler.
+  Future<void> _sil() async {
+    final onay = await showDialog<bool>(
+      context: context,
+      builder: (diyalogContext) => AlertDialog(
+        title: const Text('Kıyafeti sil'),
+        content: Text(
+          '"${_kiyafet.name}" kalıcı olarak silinecek. Emin misin?',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('silmeIptal'),
+            onPressed: () => Navigator.pop(diyalogContext, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            key: const Key('silmeOnay'),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(diyalogContext).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(diyalogContext, true),
+            child: const Text('Sil'),
+          ),
+        ],
+      ),
+    );
+    if (onay != true || !mounted) return;
+
+    setState(() => _islemde = true);
+    try {
+      await widget.repository!.kiyafetSil(_kiyafet.id);
+      if (!mounted) return;
+      Navigator.pop(context, kiyafetSilindiSonucu);
+    } on ApiException catch (hata) {
+      if (!mounted) return;
+      setState(() => _islemde = false);
+      _mesajGoster('Silinemedi: ${hata.kullaniciMesaji}');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final benzer = ayniRenktekiDigerKiyafet(tumKiyafetler, kiyafet);
+    final benzer = ayniRenktekiDigerKiyafet(widget.tumKiyafetler, _kiyafet);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Kıyafet Detayı'), centerTitle: true),
+      appBar: AppBar(
+        title: const Text('Kıyafet Detayı'),
+        centerTitle: true,
+        actions: [
+          if (_duzenlenebilir) ...[
+            IconButton(
+              key: const Key('duzenleButonu'),
+              tooltip: 'Düzenle',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: _islemde ? null : _duzenle,
+            ),
+            IconButton(
+              key: const Key('silButonu'),
+              tooltip: 'Sil',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _islemde ? null : _sil,
+            ),
+          ],
+        ],
+        bottom: _islemde
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(4),
+                child: LinearProgressIndicator(),
+              )
+            : null,
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            _GorselAlani(imageUrl: kiyafet.imageUrl, kategori: kiyafet.category),
+            _GorselAlani(imageUrl: _kiyafet.imageUrl, kategori: _kiyafet.category),
             const SizedBox(height: 16),
 
             // Uzun adlar alt satira gecer, tasma olmaz.
             Text(
-              kiyafet.name,
+              _kiyafet.name,
               style: Theme.of(
                 context,
               ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
@@ -54,11 +174,11 @@ class KiyafetDetaySayfasi extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: _BilgiKutusu(baslik: 'Kategori', deger: kiyafet.category),
+                  child: _BilgiKutusu(baslik: 'Kategori', deger: _kiyafet.category),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: _BilgiKutusu(baslik: 'Renk', deger: kiyafet.color),
+                  child: _BilgiKutusu(baslik: 'Renk', deger: _kiyafet.color),
                 ),
               ],
             ),
@@ -66,11 +186,11 @@ class KiyafetDetaySayfasi extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: _BilgiKutusu(baslik: 'Mevsim', deger: kiyafet.season),
+                  child: _BilgiKutusu(baslik: 'Mevsim', deger: _kiyafet.season),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: _BilgiKutusu(baslik: 'Stil', deger: kiyafet.style),
+                  child: _BilgiKutusu(baslik: 'Stil', deger: _kiyafet.style),
                 ),
               ],
             ),
@@ -80,7 +200,7 @@ class KiyafetDetaySayfasi extends StatelessWidget {
               child: ListTile(
                 leading: const Icon(Icons.wb_sunny_outlined),
                 title: const Text('Mevsim ipucu'),
-                subtitle: Text(mevsimIpucu(kiyafet.season)),
+                subtitle: Text(mevsimIpucu(_kiyafet.season)),
               ),
             ),
 
@@ -101,7 +221,8 @@ class KiyafetDetaySayfasi extends StatelessWidget {
                     MaterialPageRoute(
                       builder: (_) => KiyafetDetaySayfasi(
                         kiyafet: benzer,
-                        tumKiyafetler: tumKiyafetler,
+                        tumKiyafetler: widget.tumKiyafetler,
+                        repository: widget.repository,
                       ),
                     ),
                   ),
@@ -110,7 +231,7 @@ class KiyafetDetaySayfasi extends StatelessWidget {
 
             const SizedBox(height: 16),
             OutlinedButton.icon(
-              onPressed: () => _gardirobaDon(context),
+              onPressed: _gardirobaDon,
               icon: const Icon(Icons.arrow_back),
               label: const Text('Gardıroba dön'),
             ),

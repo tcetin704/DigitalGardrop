@@ -5,7 +5,10 @@ import '../logic/gardirop_islemleri.dart';
 import '../models/clothing_item.dart';
 import '../services/api_exception.dart';
 import '../services/kiyafet_repository.dart';
+import '../services/oturum_servisi.dart';
 import '../widgets/kiyafet_karti.dart';
+import 'giris_sayfasi.dart';
+import 'kiyafet_form_sayfasi.dart';
 import 'kiyafet_detay_sayfasi.dart';
 
 /// Ekranın hangi durumda olduğunu belirtir.
@@ -13,7 +16,7 @@ enum _YuklemeDurumu { yukleniyor, hazir, hata }
 
 /// Gardırobum ekranı: veriyi yükler, arama ve kategori filtresi uygular.
 class GardirobumSayfasi extends StatefulWidget {
-  const GardirobumSayfasi({super.key, this.repository});
+  const GardirobumSayfasi({super.key, this.repository, this.oturum});
 
   /// Ana sayfadan Navigator.pushNamed ile açılırken kullanılan rota adı.
   static const String routeName = '/gardirobum';
@@ -21,6 +24,9 @@ class GardirobumSayfasi extends StatefulWidget {
   /// Veri kaynağı. Verilmezse Web API kullanılır.
   /// (Testlerde sahte veya yerel kaynak verilebilir.)
   final KiyafetRepository? repository;
+
+  /// 4. HAFTA: Giriş/çıkış işlemleri. null ise giriş düğmeleri gösterilmez.
+  final OturumServisi? oturum;
 
   @override
   State<GardirobumSayfasi> createState() => _GardirobumSayfasiState();
@@ -59,7 +65,21 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
   }
 
   // 4. HAFTA: Yukleme -> basari / hata akisi
-  Future<void> _kiyafetleriYukle() async {
+  // 5. HAFTA: [sessiz] yenilemede liste ekranda kalir; hata olursa yalnizca
+  // mesaj gosterilir (ekleme/duzenleme/silme sonrasi ve asagi cekince).
+  Future<void> _kiyafetleriYukle({bool sessiz = false}) async {
+    if (sessiz && _durum == _YuklemeDurumu.hazir) {
+      try {
+        final liste = await _repository.kiyafetleriGetir();
+        if (!mounted) return;
+        setState(() => _kiyafetler = liste);
+      } on ApiException catch (hata) {
+        if (!mounted) return;
+        _mesajGoster('Liste yenilenemedi: ${hata.kullaniciMesaji}');
+      }
+      return;
+    }
+
     // initState'ten ilk cagrida durum zaten "yukleniyor"dur.
     if (_durum != _YuklemeDurumu.yukleniyor) {
       setState(() {
@@ -106,21 +126,70 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
     _kiyafetleriYukle();
   }
 
+  /// 401 (giriş gerekli) hatasında giriş ekranını açar; başarılı girişte
+  /// kıyafetleri yeniden yükler.
+  Future<void> _girisSayfasinaGit() async {
+    final oturum = widget.oturum;
+    if (oturum == null) return;
+
+    final girisYapildi = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => GirisSayfasi(oturum: oturum)),
+    );
+    if (girisYapildi == true && mounted) {
+      _kiyafetleriYukle();
+    }
+  }
+
+  void _cikisYap() {
+    widget.oturum?.cikisYap();
+    _kiyafetleriYukle();
+  }
+
   void _aramayiTemizle() {
     _aramaController.clear();
     setState(() => _arama = '');
   }
 
-  void _detayaGit(ClothingItem kiyafet) {
-    Navigator.push(
+  void _mesajGoster(String mesaj) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(mesaj)));
+  }
+
+  /// 5. HAFTA: Detaydan dönünce liste sunucudan yeniden alınır
+  /// (düzenleme veya silme yapılmış olabilir).
+  Future<void> _detayaGit(ClothingItem kiyafet) async {
+    final sonuc = await Navigator.push<String>(
       context,
       MaterialPageRoute(
         builder: (_) => KiyafetDetaySayfasi(
           kiyafet: kiyafet,
           tumKiyafetler: _kiyafetler,
+          repository: _repository,
         ),
       ),
     );
+    if (!mounted) return;
+    if (sonuc == kiyafetSilindiSonucu) {
+      _mesajGoster('Kıyafet silindi.');
+    }
+    if (_repository.yazilabilir) {
+      await _kiyafetleriYukle(sessiz: true);
+    }
+  }
+
+  /// 5. HAFTA: Ekleme formunu açar; kayıt başarılıysa listeyi yeniler.
+  Future<void> _kiyafetEkle() async {
+    final kaydedildi = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => KiyafetFormSayfasi(repository: _repository),
+      ),
+    );
+    if (kaydedildi != true || !mounted) return;
+    _mesajGoster('Kıyafet eklendi.');
+    await _kiyafetleriYukle(sessiz: true);
   }
 
   @override
@@ -130,6 +199,15 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
         title: const Text('Gardırobum'),
         centerTitle: true,
         actions: [
+          if (widget.oturum?.girisYapildi ?? false)
+            IconButton(
+              key: const Key('cikisButonu'),
+              tooltip: 'Çıkış yap',
+              icon: const Icon(Icons.logout),
+              onPressed: _durum == _YuklemeDurumu.yukleniyor
+                  ? null
+                  : _cikisYap,
+            ),
           IconButton(
             key: const Key('yenileButonu'),
             tooltip: 'Yenile',
@@ -141,6 +219,15 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
         ],
       ),
       body: SafeArea(child: _govde()),
+      floatingActionButton:
+          _durum == _YuklemeDurumu.hazir && _repository.yazilabilir
+          ? FloatingActionButton.extended(
+              key: const Key('ekleButonu'),
+              onPressed: _kiyafetEkle,
+              icon: const Icon(Icons.add),
+              label: const Text('Kıyafet Ekle'),
+            )
+          : null,
     );
   }
 
@@ -152,6 +239,10 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
         return _HataGorunumu(
           hata: _hata!,
           tekrarDene: _kiyafetleriYukle,
+          girisYap:
+              _hata!.tur == ApiHataTuru.yetkisiz && widget.oturum != null
+              ? _girisSayfasinaGit
+              : null,
           ornekVeriyleDevamEt: _repository is OrnekVeriRepository
               ? null
               : _ornekVeriyleDevamEt,
@@ -245,26 +336,41 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
           ),
         ),
 
-        // LISTE VEYA BOS SONUC
+        // LISTE VEYA BOS SONUC (5. HAFTA: asagi cekerek yenileme)
         Expanded(
-          child: sonuclar.isEmpty
-              ? _BosSonuc(
-                  mesaj: bosSonucMesaji(
-                    arama: _arama,
-                    kategori: _secilenKategori,
+          child: RefreshIndicator(
+            onRefresh: () => _kiyafetleriYukle(sessiz: true),
+            child: sonuclar.isEmpty
+                ? LayoutBuilder(
+                    builder: (context, alan) => ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: [
+                        SizedBox(
+                          height: alan.maxHeight,
+                          child: _BosSonuc(
+                            mesaj: bosSonucMesaji(
+                              arama: _arama,
+                              kategori: _secilenKategori,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    // Alttaki bosluk: "Kiyafet Ekle" dugmesi son karti ortmesin.
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
+                    itemCount: sonuclar.length,
+                    itemBuilder: (context, index) {
+                      final kiyafet = sonuclar[index];
+                      return KiyafetKarti(
+                        kiyafet: kiyafet,
+                        onTap: () => _detayaGit(kiyafet),
+                      );
+                    },
                   ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: sonuclar.length,
-                  itemBuilder: (context, index) {
-                    final kiyafet = sonuclar[index];
-                    return KiyafetKarti(
-                      kiyafet: kiyafet,
-                      onTap: () => _detayaGit(kiyafet),
-                    );
-                  },
-                ),
+          ),
         ),
       ],
     );
@@ -295,11 +401,15 @@ class _HataGorunumu extends StatelessWidget {
   const _HataGorunumu({
     required this.hata,
     required this.tekrarDene,
+    required this.girisYap,
     required this.ornekVeriyleDevamEt,
   });
 
   final ApiException hata;
   final VoidCallback tekrarDene;
+
+  /// null değilse "Giriş yap" düğmesi gösterilir (401 durumunda).
+  final VoidCallback? girisYap;
 
   /// null ise "örnek verilerle devam et" düğmesi gösterilmez.
   final VoidCallback? ornekVeriyleDevamEt;
@@ -315,7 +425,11 @@ class _HataGorunumu extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              hata.baglantiHatasiMi ? Icons.wifi_off : Icons.error_outline,
+              hata.tur == ApiHataTuru.yetkisiz
+                  ? Icons.lock_outline
+                  : hata.baglantiHatasiMi
+                  ? Icons.wifi_off
+                  : Icons.error_outline,
               size: 64,
               color: renkler.error,
             ),
@@ -341,12 +455,27 @@ class _HataGorunumu extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 20),
-            FilledButton.icon(
-              key: const Key('tekrarDeneButonu'),
-              onPressed: tekrarDene,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Tekrar dene'),
-            ),
+            if (girisYap != null) ...[
+              FilledButton.icon(
+                key: const Key('girisYapButonu'),
+                onPressed: girisYap,
+                icon: const Icon(Icons.login),
+                label: const Text('Giriş yap'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('tekrarDeneButonu'),
+                onPressed: tekrarDene,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Tekrar dene'),
+              ),
+            ] else
+              FilledButton.icon(
+                key: const Key('tekrarDeneButonu'),
+                onPressed: tekrarDene,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Tekrar dene'),
+              ),
             if (ornekVeriyleDevamEt != null)
               TextButton(
                 key: const Key('ornekVeriButonu'),

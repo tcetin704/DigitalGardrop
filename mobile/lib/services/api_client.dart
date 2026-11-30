@@ -1,0 +1,340 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'api_ayarlari.dart';
+import 'api_exception.dart';
+import 'form_yardimcilari.dart';
+
+/// 4. HAFTA: Web API ile konuşan düşük seviyeli istemci.
+///
+/// Sorumlulukları ayrı adımlara bölünmüştür:
+///   1) Adresi oluştur  2) İsteği zaman aşımıyla gönder
+///   3) Durum kodunu kontrol et  4) JSON'u çöz
+/// Her adımdaki hata [ApiException]'a çevrilir.
+///
+/// Web projesi oturumu çerezle tuttuğu için istemci sunucudan gelen
+/// çerezleri saklar ve sonraki isteklere ekler.
+class ApiClient {
+  ApiClient({http.Client? client, String? tabanAdres, Duration? zamanAsimi})
+    : _client = client ?? http.Client(),
+      tabanAdres = tabanAdres ?? ApiAyarlari.tabanAdres,
+      _zamanAsimi = zamanAsimi ?? ApiAyarlari.zamanAsimi;
+
+  /// Web projesindeki Program.cs'de tanımlı oturum çerezinin adı.
+  static const String oturumCerezAdi = 'DigitalGardrop.Auth';
+
+  final http.Client _client;
+  final String tabanAdres;
+  final Duration _zamanAsimi;
+
+  /// Çerez adı -> değeri.
+  final Map<String, String> _cerezler = {};
+
+  /// 5. HAFTA: POST/PUT/DELETE için sunucudan alınan antiforgery anahtarı.
+  /// Oturuma bağlı olduğu için oturum değişince sıfırlanır.
+  String? _antiforgeryAnahtari;
+
+  /// ASP.NET Core'un JSON isteklerde beklediği antiforgery başlığı.
+  static const String antiforgeryBaslikAdi = 'RequestVerificationToken';
+
+  static const Map<String, String> _apiBasliklari = {
+    'Accept': 'application/json',
+    // ASP.NET Core cerez dogrulamasi bu baslik varsa giris sayfasina
+    // yonlendirmek yerine dogrudan 401 dondurur.
+    'X-Requested-With': 'XMLHttpRequest',
+  };
+
+  /// Sunucudan oturum çerezi alınmış mı?
+  bool get oturumVar => _cerezler.containsKey(oturumCerezAdi);
+
+  /// Saklanan tüm çerezleri siler (çıkış yap).
+  void oturumuKapat() {
+    _cerezler.clear();
+    _antiforgeryAnahtari = null;
+  }
+
+  /// GET isteği gönderir ve çözülmüş JSON değerini döndürür.
+  Future<Object?> getJson(String yol) async {
+    final adres = _adresOlustur(yol);
+    final yanit = await _gonder('GET', adres, basliklar: _apiBasliklari);
+    _durumKodunuKontrolEt(yanit, adres);
+    return _jsonCoz(yanit, adres);
+  }
+
+  // 5. HAFTA: YAZMA ISTEKLERI (POST / PUT / DELETE)
+
+  /// JSON gövdeli POST isteği; sunucunun döndürdüğü JSON'u verir (201).
+  Future<Object?> postJson(String yol, Object govde) =>
+      _yazmaIstegi('POST', yol, govde: govde);
+
+  /// JSON gövdeli PUT isteği; başarılıysa genellikle gövde boştur (204).
+  Future<Object?> putJson(String yol, Object govde) =>
+      _yazmaIstegi('PUT', yol, govde: govde);
+
+  /// DELETE isteği; başarılıysa gövde boştur (204).
+  Future<void> deleteIstegi(String yol) => _yazmaIstegi('DELETE', yol);
+
+  /// Backend POST/PUT/DELETE'te [ValidateAntiForgeryToken] ister. Anahtar
+  /// sunucu tarafından reddedilirse (doğrulama hatası olmayan 400) yeni
+  /// anahtarla bir kez daha denenir.
+  Future<Object?> _yazmaIstegi(String metot, String yol, {Object? govde}) async {
+    final adres = _adresOlustur(yol);
+    var yanit = await _yazmaIsteginiGonder(metot, adres, govde, yenile: false);
+
+    if (yanit.statusCode == 400 && _dogrulamaHatalari(yanit).isEmpty) {
+      yanit = await _yazmaIsteginiGonder(metot, adres, govde, yenile: true);
+    }
+
+    _durumKodunuKontrolEt(yanit, adres);
+    if (_govdeyiOku(yanit).trim().isEmpty) {
+      return null;
+    }
+    return _jsonCoz(yanit, adres);
+  }
+
+  Future<http.Response> _yazmaIsteginiGonder(
+    String metot,
+    Uri adres,
+    Object? govde, {
+    required bool yenile,
+  }) async {
+    final anahtar = await _antiforgeryAnahtariAl(yenile: yenile);
+    return _gonder(
+      metot,
+      adres,
+      basliklar: {
+        ..._apiBasliklari,
+        antiforgeryBaslikAdi: anahtar,
+        if (govde != null) 'Content-Type': 'application/json; charset=utf-8',
+      },
+      jsonGovde: govde,
+    );
+  }
+
+  Future<String> _antiforgeryAnahtariAl({required bool yenile}) async {
+    final kayitli = _antiforgeryAnahtari;
+    if (kayitli != null && !yenile) {
+      return kayitli;
+    }
+    final json = await getJson('/api/clothingitems/antiforgery-token');
+    final anahtar = json is Map ? json['requestToken'] : null;
+    if (anahtar is! String || anahtar.isEmpty) {
+      throw const ApiException(
+        ApiHataTuru.gecersizVeri,
+        ayrinti: 'Antiforgery anahtarı alınamadı.',
+      );
+    }
+    _antiforgeryAnahtari = anahtar;
+    return anahtar;
+  }
+
+  /// HTML sayfası (giriş/kayıt formu) getirir.
+  Future<String> getHtml(String yol) async {
+    final adres = _adresOlustur(yol);
+    final yanit = await _gonder(
+      'GET',
+      adres,
+      basliklar: const {'Accept': 'text/html'},
+    );
+    _durumKodunuKontrolEt(yanit, adres);
+    return _govdeyiOku(yanit);
+  }
+
+  /// Form gönderir. Yönlendirmeler takip edilmez; yanıt olduğu gibi döner
+  /// (başarılı girişte sunucu 302 ile yönlendirir).
+  Future<http.Response> postForm(String yol, Map<String, String> alanlar) {
+    return _gonder(
+      'POST',
+      _adresOlustur(yol),
+      basliklar: const {'Accept': 'text/html'},
+      form: alanlar,
+    );
+  }
+
+  /// Tam görsel adresini sunucunun sakladığı göreli biçime ("/uploads/...")
+  /// geri çevirir. Düzenleme isteğinde görselin bozulmaması için kullanılır.
+  String? goreliGorselAdresi(String? adres) {
+    if (adres == null || adres.trim().isEmpty) {
+      return null;
+    }
+    final temiz = adres.trim();
+    if (temiz.startsWith('$_temizTaban/')) {
+      return temiz.substring(_temizTaban.length);
+    }
+    return temiz;
+  }
+
+  /// Sunucunun verdiği göreli görsel adresini ("/uploads/...") tam adrese
+  /// çevirir. Boşsa null döner.
+  String? gorselAdresiniCoz(String? adres) {
+    if (adres == null || adres.trim().isEmpty) {
+      return null;
+    }
+    final uri = Uri.tryParse(adres.trim());
+    if (uri == null) {
+      return null;
+    }
+    if (uri.hasScheme) {
+      return uri.toString();
+    }
+    return Uri.parse(_temizTaban).resolveUri(uri).toString();
+  }
+
+  String get _temizTaban => tabanAdres.endsWith('/')
+      ? tabanAdres.substring(0, tabanAdres.length - 1)
+      : tabanAdres;
+
+  Uri _adresOlustur(String yol) => Uri.parse('$_temizTaban$yol');
+
+  Future<http.Response> _gonder(
+    String metot,
+    Uri adres, {
+    Map<String, String> basliklar = const {},
+    Map<String, String>? form,
+    Object? jsonGovde,
+  }) async {
+    final istek = http.Request(metot, adres)
+      ..followRedirects = false
+      ..headers.addAll(basliklar);
+    if (_cerezler.isNotEmpty) {
+      istek.headers['Cookie'] = _cerezBasligi();
+    }
+    if (form != null) {
+      istek.bodyFields = form;
+    }
+    if (jsonGovde != null) {
+      istek.body = jsonEncode(jsonGovde);
+    }
+
+    try {
+      final akis = await _client.send(istek).timeout(_zamanAsimi);
+      final yanit = await http.Response.fromStream(akis).timeout(_zamanAsimi);
+      _cerezleriKaydet(yanit);
+      return yanit;
+    } on TimeoutException {
+      throw ApiException(ApiHataTuru.zamanAsimi, ayrinti: adres.toString());
+    } on http.ClientException catch (hata) {
+      // Sunucu kapali, adres yanlis veya ag yok.
+      throw ApiException(
+        ApiHataTuru.baglanti,
+        ayrinti: '$adres - ${hata.message}',
+      );
+    }
+  }
+
+  void _cerezleriKaydet(http.BaseResponse yanit) {
+    final baslik = yanit.headers['set-cookie'];
+    if (baslik == null || baslik.isEmpty) {
+      return;
+    }
+    for (final setCookie in setCookieBasliklariniAyir(baslik)) {
+      final cerez = cerezAyristir(setCookie);
+      if (cerez == null) {
+        continue;
+      }
+      if (cerez.key == oturumCerezAdi) {
+        // Oturum degisti: eski antiforgery anahtari artik gecersiz.
+        _antiforgeryAnahtari = null;
+      }
+      if (cerezSilinsinMi(setCookie)) {
+        _cerezler.remove(cerez.key);
+      } else {
+        _cerezler[cerez.key] = cerez.value;
+      }
+    }
+  }
+
+  String _cerezBasligi() =>
+      _cerezler.entries.map((e) => '${e.key}=${e.value}').join('; ');
+
+  void _durumKodunuKontrolEt(http.Response yanit, Uri adres) {
+    final kod = yanit.statusCode;
+    final ayrinti = adres.toString();
+
+    if (kod >= 200 && kod < 300) {
+      return;
+    } else if (kod >= 300 && kod < 400) {
+      // Oturum yoksa sunucu giris sayfasina yonlendirebilir.
+      final hedef = yanit.headers['location'] ?? '';
+      throw ApiException(
+        hedef.contains('/Account/Login')
+            ? ApiHataTuru.yetkisiz
+            : ApiHataTuru.sunucu,
+        durumKodu: kod,
+        ayrinti: '$ayrinti -> $hedef',
+      );
+    } else if (kod == 400) {
+      // ASP.NET Core ModelState hatalari: {"errors": {"Name": ["..."]}}
+      throw ApiException(
+        ApiHataTuru.dogrulama,
+        durumKodu: kod,
+        ayrinti: ayrinti,
+        alanHatalari: _dogrulamaHatalari(yanit),
+      );
+    } else if (kod == 401 || kod == 403) {
+      throw ApiException(
+        ApiHataTuru.yetkisiz,
+        durumKodu: kod,
+        ayrinti: ayrinti,
+      );
+    } else if (kod == 404) {
+      throw ApiException(
+        ApiHataTuru.bulunamadi,
+        durumKodu: kod,
+        ayrinti: ayrinti,
+      );
+    } else {
+      throw ApiException(ApiHataTuru.sunucu, durumKodu: kod, ayrinti: ayrinti);
+    }
+  }
+
+  /// ProblemDetails yanıtındaki "errors" alanını okur; yoksa boş döner.
+  Map<String, List<String>> _dogrulamaHatalari(http.Response yanit) {
+    try {
+      final json = jsonDecode(_govdeyiOku(yanit));
+      final hatalar = json is Map ? json['errors'] : null;
+      if (hatalar is! Map) {
+        return const {};
+      }
+      return {
+        for (final giris in hatalar.entries)
+          giris.key.toString(): giris.value is List
+              ? (giris.value as List).map((m) => m.toString()).toList()
+              : [giris.value.toString()],
+      };
+    } on FormatException {
+      return const {};
+    }
+  }
+
+  String _govdeyiOku(http.Response yanit) =>
+      // Turkce karakterlerin dogru gorunmesi icin govde UTF-8 olarak cozulur.
+      utf8.decode(yanit.bodyBytes, allowMalformed: true);
+
+  Object? _jsonCoz(http.Response yanit, Uri adres) {
+    final govde = _govdeyiOku(yanit);
+
+    if (govde.trim().isEmpty) {
+      throw ApiException(
+        ApiHataTuru.gecersizVeri,
+        durumKodu: yanit.statusCode,
+        ayrinti: '$adres - boş yanıt',
+      );
+    }
+
+    try {
+      return jsonDecode(govde);
+    } on FormatException catch (hata) {
+      throw ApiException(
+        ApiHataTuru.gecersizVeri,
+        durumKodu: yanit.statusCode,
+        ayrinti: '$adres - ${hata.message}',
+      );
+    }
+  }
+
+  /// Uygulama kapanırken bağlantıları serbest bırakır.
+  void kapat() => _client.close();
+}
