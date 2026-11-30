@@ -117,6 +117,12 @@ Kategori adı gönderilmez, sunucu `categoryId` ile bulur. Düzenlemede
 `imageUrl` sunucunun sakladığı göreli biçimde (`/uploads/...`) geri
 gönderilir.
 
+Backend `ImageUrl` alanını `[ClothingImageUrl]` kuralıyla doğrular. Kabul
+edilenler: sunucunun kendi `/uploads/clothing/{kullanıcı}/{dosya}.jpg|jpeg|png|webp`
+adresleri ve harici `http`/`https` adresleri. Önceki `[Url]` kuralı göreli
+adresleri reddettiği için fotoğraflı kayıt düzenlenince 400 alınıyordu; bu
+sorun 30 Kasım'da backend'de giderildi.
+
 Doğrulama hatası (400, ProblemDetails):
 
 ```json
@@ -146,8 +152,8 @@ gönderilmeden önce de uygulanır.
   `POST /api/clothingitems/{id}/image`. Ardından mobilde `image_picker`,
   iOS `NSPhotoLibraryUsageDescription` / `NSCameraUsageDescription` izin
   metinleri ve `http.MultipartRequest` eklenecek.
-- 5. haftada mobil uygulama mevcut fotoğrafları gösterir ve düzenlemede
-  korur.
+- 5. haftada mobil uygulama mevcut fotoğrafları liste kartlarında ve
+  detayda gösterir, düzenlemede korur.
 
 ## Geliştirme ortamında taban adres
 

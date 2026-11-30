@@ -23,7 +23,9 @@ class KiyafetKarti extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       child: ListTile(
-        leading: CircleAvatar(child: Icon(kategoriIkonu(kiyafet.category))),
+        // 5. HAFTA: Fotografi varsa kucuk resim, yoksa veya yuklenemezse
+        // kategori ikonu gosterilir.
+        leading: _KucukGorsel(kiyafet: kiyafet),
         // Uzun adlar tek satirda "..." ile kisaltilir.
         title: Text(
           kiyafet.name,
@@ -41,3 +43,31 @@ class KiyafetKarti extends StatelessWidget {
     );
   }
 }
+
+/// Liste kartındaki küçük fotoğraf veya kategori ikonu.
+class _KucukGorsel extends StatelessWidget {
+  const _KucukGorsel({required this.kiyafet});
+
+  final ClothingItem kiyafet;
+
+  @override
+  Widget build(BuildContext context) {
+    final ikon = CircleAvatar(child: Icon(kategoriIkonu(kiyafet.category)));
+    final adres = kiyafet.imageUrl;
+    if (adres == null || adres.isEmpty) {
+      return ikon;
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Image.network(
+        adres,
+        key: const Key('kartGorseli'),
+        width: 48,
+        height: 48,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => ikon,
+      ),
+    );
+  }
+}
+

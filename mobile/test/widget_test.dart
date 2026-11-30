@@ -527,6 +527,64 @@ void main() {
     // Form acik kalir, kullanici duzeltebilir.
     expect(find.text('Kıyafet Ekle'), findsOneWidget);
   });
+
+  testWidgets('Detay açılınca güncel kayıt API\'den alınır', (
+    WidgetTester tester,
+  ) async {
+    final repo = _GuncelDetayRepository();
+    await tester.pumpWidget(
+      MaterialApp(home: GardirobumSayfasi(repository: repo)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Listedeki Ad'));
+    await tester.pumpAndSettle();
+
+    expect(repo.detayCagrisi, 1);
+    expect(find.text('Sunucudaki Güncel Ad'), findsOneWidget);
+    expect(find.text('Lacivert'), findsOneWidget);
+  });
+
+  testWidgets('Fotoğraflı kıyafetin kartında küçük resim gösterilir', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListView(
+            children: [
+              KiyafetKarti(
+                kiyafet: const ClothingItem(
+                  id: 1,
+                  name: 'Fotoğraflı Ceket',
+                  category: 'Dış Giyim',
+                  color: 'Siyah',
+                  season: 'Kış',
+                  style: 'Klasik',
+                  imageUrl: 'http://localhost:5038/uploads/clothing/1/c.jpg',
+                ),
+                onTap: () {},
+              ),
+              KiyafetKarti(
+                kiyafet: const ClothingItem(
+                  id: 2,
+                  name: 'Fotoğrafsız Ceket',
+                  category: 'Dış Giyim',
+                  color: 'Siyah',
+                  season: 'Kış',
+                  style: 'Klasik',
+                ),
+                onTap: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const Key('kartGorseli')), findsOneWidget);
+    expect(find.byType(CircleAvatar), findsWidgets);
+  });
 }
 
 /// Görünür hâle getirip dokunur ve animasyonların bitmesini bekler.
@@ -543,6 +601,40 @@ Future<void> _sec(WidgetTester tester, Key anahtar, String secenek) async {
   await _dokun(tester, anahtar);
   await tester.tap(find.text(secenek).last);
   await tester.pumpAndSettle();
+}
+
+/// Listede eski, detayda (GET {id}) güncel veriyi döndüren kaynak.
+class _GuncelDetayRepository extends OrnekVeriRepository {
+  _GuncelDetayRepository()
+    : super(
+        kiyafetler: const [
+          ClothingItem(
+            id: 3,
+            name: 'Listedeki Ad',
+            category: 'Dış Giyim',
+            categoryId: 4,
+            color: 'Siyah',
+            season: 'Kış',
+            style: 'Klasik',
+          ),
+        ],
+      );
+
+  int detayCagrisi = 0;
+
+  @override
+  Future<ClothingItem> kiyafetGetir(int id) async {
+    detayCagrisi++;
+    return const ClothingItem(
+      id: 3,
+      name: 'Sunucudaki Güncel Ad',
+      category: 'Dış Giyim',
+      categoryId: 4,
+      color: 'Lacivert',
+      season: 'Kış',
+      style: 'Klasik',
+    );
+  }
 }
 
 /// Her kaydı 400 doğrulama hatasıyla reddeden veri kaynağı.

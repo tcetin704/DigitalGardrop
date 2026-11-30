@@ -257,7 +257,10 @@ docs/
 - **Kategoriler:** Form önce `/api/categories` adresini dener. Backend'de bu
   uç nokta henüz olmadığı için (404) veritabanı tohum verisindeki 5 kategori
   kullanılır. Uç nokta eklendiğinde mobilde değişiklik gerekmez.
-- **Fotoğraf:** Mevcut fotoğraflar gösterilir, düzenlemede korunur.
+- **Detay:** Detay ekranı açılırken güncel kayıt `GET /{id}` ile sunucudan
+  alınır; kayıt silinmişse kullanıcıya bildirilir.
+- **Fotoğraf:** Mevcut fotoğraflar liste kartlarında ve detayda gösterilir,
+  düzenlemede korunur.
   Fotoğraf yükleme için backend'de API uç noktası olmadığından bu hafta
   eklenmedi; `image_picker` değerlendirmesi `docs/api_sozlesmesi.md`
   dosyasında.

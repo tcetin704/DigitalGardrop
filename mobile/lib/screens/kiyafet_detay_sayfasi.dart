@@ -40,6 +40,34 @@ class _KiyafetDetaySayfasiState extends State<KiyafetDetaySayfasi> {
 
   bool get _duzenlenebilir => widget.repository?.yazilabilir ?? false;
 
+  @override
+  void initState() {
+    super.initState();
+    // 5. HAFTA: Detay acilinca guncel kayit sunucudan alinir
+    // (GET /api/clothingitems/{id}). Bu sirada liste verisi gosterilir.
+    if (_duzenlenebilir) {
+      _islemde = true;
+      _sunucudanYukle();
+    }
+  }
+
+  Future<void> _sunucudanYukle() async {
+    try {
+      final guncel = await widget.repository!.kiyafetGetir(_kiyafet.id);
+      if (!mounted) return;
+      setState(() => _kiyafet = guncel);
+    } on ApiException catch (hata) {
+      if (!mounted) return;
+      _mesajGoster(
+        hata.tur == ApiHataTuru.bulunamadi
+            ? 'Bu kıyafet artık bulunamıyor; silinmiş olabilir.'
+            : 'Güncel bilgi alınamadı: ${hata.kullaniciMesaji}',
+      );
+    } finally {
+      if (mounted) setState(() => _islemde = false);
+    }
+  }
+
   void _gardirobaDon() {
     // Arka arkaya birden fazla detay acildiysa hepsini kapatip
     // Gardirobum ekranina (veya ilk ekrana) geri doner.

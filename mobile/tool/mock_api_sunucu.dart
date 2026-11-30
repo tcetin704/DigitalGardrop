@@ -75,7 +75,8 @@ const List<Map<String, Object?>> demoKiyafetleri = [
     'color': 'Siyah',
     'season': 'Yaz',
     'style': 'Günlük',
-    'imageUrl': null,
+    // Web formundan yuklenmis fotograf gibi goreli adres.
+    'imageUrl': '/uploads/clothing/1/0123456789abcdef0123456789abcdef.jpg',
     'userId': 1,
   },
   {
@@ -425,7 +426,27 @@ Map<String, List<String>> _dogrula(Map<dynamic, dynamic> veri) {
   if (!stiller.contains(veri['style'])) {
     hatalar['Style'] = ['Stil zorunludur.'];
   }
+  // Gercek backend'deki [ClothingImageUrl] kurali: sunucunun kendi
+  // /uploads/clothing/{kullanici}/{dosya}.{jpg|jpeg|png|webp} adresi veya
+  // harici http/https adresi kabul edilir.
+  final gorsel = veri['imageUrl'];
+  if (gorsel is String && gorsel.isNotEmpty && !_gorselGecerli(gorsel)) {
+    hatalar['ImageUrl'] = ['Geçerli bir görsel adresi giriniz.'];
+  }
   return hatalar;
+}
+
+bool _gorselGecerli(String adres) {
+  if (adres.startsWith('/')) {
+    return RegExp(
+      r'^/uploads/clothing/[1-9][0-9]*/[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$',
+      caseSensitive: false,
+    ).hasMatch(adres);
+  }
+  final uri = Uri.tryParse(adres);
+  return uri != null &&
+      (uri.scheme == 'http' || uri.scheme == 'https') &&
+      uri.host.isNotEmpty;
 }
 
 // YARDIMCILAR
