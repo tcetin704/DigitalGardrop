@@ -1,0 +1,233 @@
+# Dijital Gardırop – Flutter Mobil Uygulaması
+
+BLM4587 iOS ile Mobil Uygulama Geliştirme I dersi kapsamında geliştirilen
+Dijital Gardırop platformunun Flutter istemcisi. Proje deponun `mobile/`
+klasöründedir. Ortak backend ve veritabanı web projesiyle
+(`../DigitalGardrop_web`) paylaşılır. Flutter uygulaması SQL Server'a doğrudan
+bağlanmaz, verileri JSON/HTTP üzerinden Web API'den alır.
+
+## Doğrulanan geliştirme ortamı
+
+| Bileşen | Sürüm |
+|---------|-------|
+| İşletim sistemi | macOS 15.1.1 (Apple Silicon, arm64) |
+| Flutter | 3.47.9 (stable) |
+| Dart | 3.13.7 |
+| DevTools | 2.60.0 |
+| Xcode | 16.1 (iOS Simulator: iPhone 16 Pro, iOS 18.1) |
+| CocoaPods | 1.16.2 |
+| Android SDK | 36.0.0 (emülatör: Medium Phone API 37.0) |
+| `flutter doctor` | Tüm maddeler ✓, "No issues found!" |
+
+> 1. haftadaki Windows kurulumu Taha Çetin tarafından yapılmıştır. Windows'a
+> özgü kurulum notları ve hataları kendisi tarafından bu bölüme eklenecektir.
+
+## Kurulum (macOS)
+
+```bash
+brew install --cask flutter        # Flutter SDK (stable)
+flutter --version
+flutter doctor                     # eksikleri listeler
+brew install cocoapods             # iOS bağımlılıkları için
+```
+
+- **iOS:** App Store'dan Xcode kurulur, Xcode → Settings → Components
+  bölümünden iOS Simulator indirilir.
+- **Android:** Android Studio → SDK Manager (SDK, cmdline-tools,
+  platform-tools) ve Device Manager ile emülatör oluşturulur. Lisanslar için
+  `flutter doctor --android-licenses` çalıştırılır.
+- Kurulumun doğrulanması: `flutter devices` çıktısında simülatör veya
+  emülatör listelenmelidir.
+
+## Çalıştırma
+
+```bash
+cd mobile
+flutter pub get
+flutter analyze        # statik analiz
+flutter test           # birim ve widget testleri
+```
+
+**iOS Simulator:**
+
+```bash
+xcrun simctl boot "iPhone 16 Pro" 2>/dev/null
+xcrun simctl bootstatus "iPhone 16 Pro"   # açılana kadar bekler
+open -a Simulator
+flutter run -d "iPhone 16 Pro"
+```
+
+**Android emülatörü:**
+
+```bash
+flutter emulators --launch Medium_Phone_API_37.0
+flutter devices                            # ör. emulator-5554
+flutter run -d emulator-5554
+```
+
+## Kurulumda görülen ve çözülen hatalar
+
+| Görülen hata | Sebep | Çözüm |
+|--------------|-------|-------|
+| `flutter run` listesinde iPhone yok: `No supported devices found with name or id matching 'iPhone 16 Pro'` | Simülatör kapalıydı ya da tam açılmadan komut çalıştı (bilgisayar uykudan/yeniden başlatmadan sonra) | `xcrun simctl boot "iPhone 16 Pro"` ve `xcrun simctl bootstatus "iPhone 16 Pro"` ile simülatörün açılması beklendi, sonra `flutter run` çalıştırıldı |
+| `The Android emulator exited with code 1 during startup` | Diskte yeterli boş alan yoktu. Hata mesajı sebebi göstermiyordu | `~/Library/Android/sdk/emulator/emulator -avd Medium_Phone_API_37.0` ile asıl hata okundu, disk alanı açıldı. Yarım kalan oturum için `~/.android/avd/*.avd/*.lock` dosyaları silinebilir |
+| Hot reload sonrası `Null check operator used on a null value` (`_WidgetsAppState._onGenerateRoute`) | `MaterialApp`'te `home:` yerine `routes:` kullanılmaya geçildi. Hot reload uygulamanın başlangıç rotasını yeniden kurmuyor | Uygulama `R` (hot restart) ile ya da baştan yeniden başlatıldı. Rota yapısı değişince hot reload yerine hot restart kullanılmalı |
+| `flutter doctor` / `flutter devices` uyarısı: `Browsing on the local area network for ... iPhone ... (code -27)` | Aynı ağdaki iPhone'lar kablosuz geliştirme için aranıyor ama Geliştirici Modu kapalı | Zararsız uyarı. Simülatör kullanıldığı için yok sayıldı |
+| `flutter pub get`: `5 packages have newer versions incompatible with dependency constraints` | Bazı paketlerin daha yeni ana sürümleri var | Bilgi mesajı, hata değil. Sürümler `pubspec.lock` ile sabit tutuldu |
+| `git push` için tarayıcıda "Authorize your device" kodu istendi | `gh auth login` cihaz kodunu tarayıcıda değil terminalde gösteriyor | Kod terminaldeki `First copy your one-time code` satırından kopyalandı |
+
+**Platform farkları için alınan önlemler (4. hafta):** Android emülatörü
+bilgisayara `localhost` ile değil `10.0.2.2` ile ulaşır. Android ayrıca HTTP
+(şifresiz) trafiğe varsayılan olarak izin vermez. Bunlar
+`lib/services/api_ayarlari.dart` ve
+`android/app/src/main/res/xml/network_security_config.xml` dosyalarında
+ayarlandı.
+
+## DartPad ilk program (1. hafta)
+
+`dartpad/hafta1_merhaba_dunya.dart` dosyası [DartPad](https://dartpad.dev)'e
+yapıştırılıp çalıştırılır. Dosyada `main()`, `void`, `print()`, tek ve çok
+satırlı yorumlar, ders notundaki "Merhaba Dünya" örneği ve gardırop temalı
+çok satırlı çıktı örneği bulunur. Beklenen çıktı dosyanın sonunda yazılıdır.
+
+```bash
+dart run dartpad/hafta1_merhaba_dunya.dart      # yerelde çalıştırma
+dart run lib/hafta2_dart_temelleri.dart         # 2. hafta örnekleri
+```
+
+## Ekran görüntüleri
+
+Android emülatörü ve iOS Simulator ekran görüntüleri
+`docs/ekran_goruntuleri/` klasörüne eklenecektir.
+
+## Backend'e bağlanma
+
+### Gerçek Web API (önerilen)
+
+Web projesi Mac'te SQLite ile çalışabilir (.NET 10 SDK gerekir):
+
+```bash
+cd ../DigitalGardrop_web/DigitalGardrop.Web
+Database__Provider=Sqlite dotnet run --launch-profile http
+```
+
+Mobil uygulamada **Giriş yap / Kayıt ol** ile web sitesindeki hesapla giriş
+yapılır. Hesap yoksa uygulamadan kayıt olunabilir. Giriş sonrası Gardırobum
+ekranı `/api/clothingitems` adresinden kullanıcının kendi kıyafetlerini alır.
+
+### Sahte API (.NET kurulu değilse)
+
+`tool/mock_api_sunucu.dart`, gerçek backend'in giriş akışını ve JSON
+biçimini taklit eder. Demo hesap: `demo@dijitalgardirop.com` / `Demo1234!`
+
+```bash
+dart run tool/mock_api_sunucu.dart       # modlar: normal, bos, bozuk, hata, yavas
+```
+
+Gerçek bir telefonda denemek için bilgisayarın yerel IP adresi verilir:
+
+```bash
+flutter run --dart-define=API_BASE_URL=http://192.168.1.20:5038
+```
+
+## Klasör yapısı
+
+```
+lib/
+  main.dart                          Uygulama, rotalar ve Ana Sayfa
+  hafta2_dart_temelleri.dart         2. hafta Dart örnekleri
+  data/ornek_kiyafetler.dart         Yerel örnek veriler
+  models/clothing_item.dart          Kıyafet modeli (fromJson / toJson)
+  models/category.dart               Kategori modeli
+  models/json_yardimcilari.dart      Güvenli JSON alan okuma
+  logic/gardirop_islemleri.dart      Filtreleme, kontrol akışı, koleksiyonlar
+  logic/form_dogrulama.dart          Giriş/kayıt form kuralları
+  services/api_ayarlari.dart         Taban adres ve zaman aşımı
+  services/api_client.dart           HTTP istemcisi ve oturum çerezi
+  services/api_exception.dart        Hata türleri ve kullanıcı mesajları
+  services/form_yardimcilari.dart    Antiforgery ve çerez ayrıştırma
+  services/oturum_servisi.dart       Giriş / kayıt / çıkış
+  services/kiyafet_repository.dart   Veri kaynağı: Web API / yerel örnek
+  widgets/kiyafet_karti.dart         Liste kartı ve kategori ikonu
+  screens/gardirobum_sayfasi.dart    Liste, arama, filtre, yükleme/hata
+  screens/kiyafet_detay_sayfasi.dart Kıyafet detayı
+  screens/giris_sayfasi.dart         Giriş ekranı
+  screens/kayit_sayfasi.dart         Kayıt ekranı
+dartpad/
+  hafta1_merhaba_dunya.dart          1. hafta DartPad ilk program
+test/
+  widget_test.dart                   Ekran, gezinme, giriş/kayıt testleri
+  gardirop_islemleri_test.dart       Filtreleme ve koleksiyon testleri
+  hafta2_dart_temelleri_test.dart    Tip dönüşümü, null safety, sınır durumları
+  model_test.dart                    fromJson / toJson testleri
+  api_client_test.dart               MockClient ile API, çerez, hata testleri
+  oturum_servisi_test.dart           Giriş / kayıt akışı testleri
+  form_yardimcilari_test.dart        Antiforgery, çerez ve form doğrulama
+tool/
+  mock_api_sunucu.dart               Sahte Web API
+docs/
+  api_sozlesmesi.md                  Mobil – Web API sözleşmesi
+  ekran_goruntuleri/                 README ekran görüntüleri
+```
+
+## Haftalık ilerleme
+
+### 1. Hafta (Lider: Taha Çetin)
+- Flutter kurulumu, `flutter create` ile proje iskeleti ve Material 3
+  Dijital Gardırop açılış ekranı
+- *Sonradan tamamlananlar (30 Kasım):* Proje planla uyumlu olması için
+  `mobile/` klasörüne taşındı. README'ye sürümler, kurulum adımları ve görülen
+  hatalar eklendi. DartPad "Merhaba Dünya" örneği ve ekran görüntüleri eklendi.
+
+### 2. Hafta (Lider: Taha Çetin)
+- Dart veri tipleri, var/final/const, null safety (`?`, `??`), aritmetik,
+  karşılaştırma ve mantıksal operatörler, string interpolation
+- *Sonradan tamamlananlar (30 Kasım):* `num` tipi, `int.parse` /
+  `double.parse` / `toString` dönüşümleri, `?.` ve `!` operatörleri, başarısız
+  dönüşüm, null ve tip uyuşmazlığı sınır durumları ile bunların testleri
+  (`test/hafta2_dart_temelleri_test.dart`)
+
+### 3. Hafta (Lider: Hüseyin Can Özdüzen)
+- **Ekranlar ve gezinme:** Ana Sayfa → Gardırobum → Kıyafet Detay
+  (`Navigator.pushNamed`, `Navigator.push`, `Navigator.popUntil`)
+- **Arama ve filtre:** Ad veya renge göre arama (Türkçe İ/ı uyumlu),
+  kategori çipleri ve kategori başına kıyafet sayısı
+- **Boş durumlar:** Sonuçsuz arama, boş kategori ve boş gardırop mesajları
+- **Dart kontrol akışı** (`lib/logic/gardirop_islemleri.dart`):
+  - `if / else if / else` → `bosSonucMesaji`
+  - `switch` → `mevsimIpucu`, switch ifadesi → `kategoriIkonu`
+  - `for-in` → `kiyafetleriFiltrele`, klasik `for` → `kategoridekiKiyafetSayisi`
+  - `while` → `ayniRenktekiDigerKiyafet`
+  - Arrow fonksiyonlar → `turkceKucukHarf`, `kategoriyeUyuyorMu`
+- **Yerleşim:** `Padding`, `Column`, `Row`, `Expanded`; uzun adlar için
+  `maxLines` / `TextOverflow.ellipsis`
+- **Testler:** Gezinme, arama (sonuçlu/sonuçsuz), kategori filtresi,
+  boş gardırop ve dar ekranda uzun ad testleri
+
+### 4. Hafta (Lider: Hüseyin Can Özdüzen)
+- **Model sınıfları:** `ClothingItem` ve `Category`; null safety kurallarına
+  uygun `fromJson` / `toJson`. Eksik isteğe bağlı alanlar "Belirtilmemiş",
+  zorunlu alanı (`id`, `name`) eksik kayıtlar reddedilir, listedeki bozuk
+  kayıtlar atlanır.
+- **Koleksiyonlar:** `farkliRenkler` (Set), `kategoriyeGoreGrupla` (Map),
+  `filtreKategorileri` (Set + where), `kiyafetListesiniCoz` (whereType + map).
+- **API katmanı:** `http` paketiyle `ApiClient` (adres, zaman aşımı, durum
+  kodu, UTF-8 JSON çözme ayrı adımlar) ve `KiyafetRepository` arayüzü.
+- **Giriş / kayıt ekranları:** Web projesindeki hesapla giriş ve yeni
+  hesap oluşturma. Backend'in `/Account/Login` ve `/Account/Register`
+  formları antiforgery anahtarıyla gönderilir. Oturum çerezi
+  (`DigitalGardrop.Auth`) saklanır ve API isteklerine eklenir. Form kuralları
+  web ViewModel'leriyle aynıdır.
+- **Durumlar:** Yükleniyor, giriş gerekli (401), bağlantı / zaman aşımı /
+  sunucu / geçersiz veri hataları, **Giriş yap**, **Tekrar dene**,
+  **Örnek verilerle devam et**, çıkış yap ve boş liste.
+- **Gerçek backend uyumu:** `/api/categories` backend'de olmadığı için
+  kaldırıldı, kategoriler kıyafet listesinden üretilir. Göreli görsel adresleri
+  (`/uploads/...`) tam adrese çevrilir. Sözleşme backend koduna göre
+  güncellendi (`docs/api_sozlesmesi.md`).
+- **Platform ayarları:** Android emülatörü → `10.0.2.2:5038`, iOS →
+  `localhost:5038`; Android `INTERNET` izni ve yerel HTTP izni; iOS
+  `NSAllowsLocalNetworking`.
+- **Testler:** Model, API (MockClient ile 200/302/401/404/500, zaman aşımı,
+  bağlantı hatası, geçersiz JSON, çerez), giriş/kayıt akışı, form doğrulama
+  ve ekran testleri.
