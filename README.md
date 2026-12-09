@@ -140,3 +140,14 @@ Her iki ders kapsamında ortak backend ve veritabanı altyapısı kullanılmakta
 - Kullanıcı yalnızca kendi kombinlerini ve kıyafetlerini seçebilir; bu kişisel ekranda Admin için de aynı sahiplik kuralı geçerlidir.
 - Mac SQLite: uygulama başlangıcında mevcut dosya yedeklenip kombin tabloları eklenir. SQL Server: EF Core `AddOutfitsAndOutfitItems` migration'ı uygulanır.
 - İzole HTTP kabul testi: `bash tools/hafta5-test/run.sh` (geçici SQLite veritabanı; gerçek kayıtlar kullanılmaz).
+
+## 6. Hafta – Sosyal paylaşım ve moderasyon
+
+- `/Social`: oturum açmış kullanıcılar için 10 gönderilik sayfalı akış; `/Social/Mine`: kendi gönderileri.
+- `/Social/Create`: yalnızca kendi, en az iki parçalı kombinini 1–1000 karakter açıklamayla paylaşma; paylaşım canlı kombin verisini kullanır. Kombin silinirse gönderi, yorumlar ve beğeniler silinir.
+- Gönderi detayı: beğeni ekle/kaldır, 1–500 karakter yorum, kendi yorumunu veya gönderisini silme. Yerel yüklemeler yalnız paylaşılmış kombin üzerinden sunulur; harici görseller çekilmez.
+- `/SocialModeration`: Admin rolü ile gönderi listele, gizle, sil, yorum kaldır; mevcut `/Admin` kullanıcı paneli bağlantısı. Gizlenen gönderi diğer kullanıcılara gösterilmez.
+- `/api/posts` GET/POST; `/api/posts/{id}` GET/DELETE; `/api/posts/{id}/like` PUT/DELETE; `/api/posts/{id}/comments` POST; `/api/posts/{id}/comments/{commentId}` DELETE. Cookie oturumu ve değişikliklerde `RequestVerificationToken` başlığı gerekir; token GET `/api/posts/antiforgery-token`.
+- Posts, Likes ve Comments EF Core ilişkileri. Likes birleşik PK; Users silme kısıtlı, Outfits/Posts silme zinciri yalnız sosyal bağımlıları kaldırır. Razor varsayılan HTML encoding korunur.
+- Mac SQLite: otomatik yedekli ek şema güncellemesi. SQL Server: `AddSocialPostsLikesComments` migration oluşturulur; Windows'ta gerçek SQL Server üzerinde uygulanmalıdır.
+- İzole HTTP kabul testi: `bash tools/hafta6-test/run.sh`. Gerçek veritabanı kullanılmaz; geçici test hesabına yalnız test DB'sinde Admin rolü verilir.

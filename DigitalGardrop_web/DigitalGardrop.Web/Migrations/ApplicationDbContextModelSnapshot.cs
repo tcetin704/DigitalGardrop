@@ -236,6 +236,55 @@ namespace DigitalGardrop.Web.Migrations
                         });
                 });
 
+            modelBuilder.Entity("DigitalGardrop.Web.Models.Comment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("PostId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PostId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Comments", (string)null);
+                });
+
+            modelBuilder.Entity("DigitalGardrop.Web.Models.Like", b =>
+                {
+                    b.Property<int>("PostId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("PostId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Likes", (string)null);
+                });
+
             modelBuilder.Entity("DigitalGardrop.Web.Models.Outfit", b =>
                 {
                     b.Property<int>("Id")
@@ -282,6 +331,42 @@ namespace DigitalGardrop.Web.Migrations
                     b.HasIndex("ClothingItemId");
 
                     b.ToTable("OutfitItems", (string)null);
+                });
+
+            modelBuilder.Entity("DigitalGardrop.Web.Models.Post", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsPublic")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("OutfitId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OutfitId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("IsPublic", "CreatedAt", "Id");
+
+                    b.ToTable("Posts", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<int>", b =>
@@ -434,6 +519,44 @@ namespace DigitalGardrop.Web.Migrations
                     b.Navigation("Owner");
                 });
 
+            modelBuilder.Entity("DigitalGardrop.Web.Models.Comment", b =>
+                {
+                    b.HasOne("DigitalGardrop.Web.Models.Post", "Post")
+                        .WithMany("Comments")
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DigitalGardrop.Web.Models.AppUser", "Author")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+
+                    b.Navigation("Post");
+                });
+
+            modelBuilder.Entity("DigitalGardrop.Web.Models.Like", b =>
+                {
+                    b.HasOne("DigitalGardrop.Web.Models.Post", "Post")
+                        .WithMany("Likes")
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DigitalGardrop.Web.Models.AppUser", "Author")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+
+                    b.Navigation("Post");
+                });
+
             modelBuilder.Entity("DigitalGardrop.Web.Models.Outfit", b =>
                 {
                     b.HasOne("DigitalGardrop.Web.Models.AppUser", "Owner")
@@ -460,6 +583,25 @@ namespace DigitalGardrop.Web.Migrations
                         .IsRequired();
 
                     b.Navigation("ClothingItem");
+
+                    b.Navigation("Outfit");
+                });
+
+            modelBuilder.Entity("DigitalGardrop.Web.Models.Post", b =>
+                {
+                    b.HasOne("DigitalGardrop.Web.Models.Outfit", "Outfit")
+                        .WithMany()
+                        .HasForeignKey("OutfitId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DigitalGardrop.Web.Models.AppUser", "Author")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Author");
 
                     b.Navigation("Outfit");
                 });
@@ -528,6 +670,13 @@ namespace DigitalGardrop.Web.Migrations
             modelBuilder.Entity("DigitalGardrop.Web.Models.Outfit", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("DigitalGardrop.Web.Models.Post", b =>
+                {
+                    b.Navigation("Comments");
+
+                    b.Navigation("Likes");
                 });
 #pragma warning restore 612, 618
         }

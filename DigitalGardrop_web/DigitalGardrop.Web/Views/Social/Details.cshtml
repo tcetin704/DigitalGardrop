@@ -1,0 +1,15 @@
+@model DigitalGardrop.Web.Services.SocialDetail
+@using System.Security.Claims
+@{ ViewData["Title"]="Gönderi detayı"; var uid=User.FindFirstValue(ClaimTypes.NameIdentifier); var p=Model.Post; }
+<div class="outfit-page social-page"><a asp-action="Index">← Sosyal akış</a><article class="card my-3"><div class="card-body"><p class="text-secondary">@p.Author · @p.CreatedAt.ToString("dd.MM.yyyy HH:mm") UTC</p><h1 class="h3">@p.OutfitName</h1><p class="social-text">@p.Text</p><div class="outfit-preview mb-3">@foreach(var piece in Model.Pieces){<div>@if(piece.HasPhoto){<img src="@Url.Action("Photo",new{id=p.Id,pieceId=piece.Id})" alt="" loading="lazy" class="social-piece-photo"/>}else{<div class="outfit-no-photo">Görsel yok</div>}<span>@piece.Name</span></div>}</div>
+<p>@p.LikeCount beğeni · @p.CommentCount yorum</p><div class="d-flex gap-2 flex-wrap">
+@if(p.IsPublic){<form asp-action="Like" asp-route-id="@p.Id" method="post"><input type="hidden" name="liked" value="@((!p.Liked).ToString().ToLowerInvariant())"/><button class="btn btn-outline-primary" type="submit">@(p.Liked?"Beğeniyi kaldır":"Beğen")</button></form>}
+else{<p class="text-danger">Bu gönderi yönetici tarafından gizlenmiştir.</p>}
+@if(uid==p.UserId.ToString()){<form asp-action="Delete" asp-route-id="@p.Id" method="post" onsubmit="return confirm('Gönderi ve etkileşimleri silinsin mi?')"><button class="btn btn-outline-danger" type="submit">Gönderiyi sil</button></form>}
+</div></div></article>
+<h2 class="h4">Yorumlar</h2>
+@if(TempData["SocialError"] is string error){<p class="alert alert-danger">@error</p>}
+@if(p.IsPublic){<form asp-action="Comment" asp-route-id="@p.Id" method="post" class="mb-3"><label for="commentText" class="form-label">Yorum yaz</label><textarea name="text" id="commentText" maxlength="500" required class="form-control mb-2" rows="2"></textarea><button type="submit" class="btn btn-primary">Gönder</button></form>}
+@if(Model.Comments.Count==0){<p>Henüz yorum yok.</p>}
+@foreach(var c in Model.Comments){<article class="border rounded p-3 mb-2"><strong>@c.Author</strong><small class="text-secondary ms-2">@c.CreatedAt.ToString("dd.MM.yyyy HH:mm") UTC</small><p class="social-text mb-2">@c.Text</p>@if(uid==c.UserId.ToString()){<form asp-action="DeleteComment" asp-route-id="@p.Id" asp-route-commentId="@c.Id" method="post"><button class="btn btn-sm btn-outline-danger">Yorumu sil</button></form>}</article>}
+<nav class="d-flex gap-3" aria-label="Yorum sayfaları">@if(Model.CommentPage>1){<a asp-action="Details" asp-route-id="@p.Id" asp-route-page="@(Model.CommentPage-1)">Önceki</a>}<span>Sayfa @Model.CommentPage</span>@if(Model.MoreComments){<a asp-action="Details" asp-route-id="@p.Id" asp-route-page="@(Model.CommentPage+1)">Sonraki</a>}</nav></div>

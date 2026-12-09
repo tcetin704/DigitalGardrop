@@ -1,0 +1,13 @@
+@model DigitalGardrop.Web.Services.SocialPage
+@{ var mine = (ViewContext.RouteData.Values["action"]?.ToString() == "Mine"); ViewData["Title"] = mine ? "Paylaşımlarım" : "Sosyal Akış"; var action = mine ? "Mine" : "Index"; }
+<div class="outfit-page social-page">
+    <header class="outfit-hero mb-4"><div><h1>@ViewData["Title"]</h1><p>Kombinleri keşfet, beğen ve yorum yap.</p></div><a class="btn btn-light" asp-action="Create">+ Kombin paylaş</a></header>
+    <nav class="mb-3 d-flex gap-2 flex-wrap"><a class="btn btn-outline-primary" asp-action="Index">Tüm gönderiler</a><a class="btn btn-outline-secondary" asp-action="Mine">Paylaşımlarım</a></nav>
+    @if(Model.Posts.Count==0){<p class="alert alert-info">Bu sayfada henüz gönderi yok.</p>}
+    <div class="row g-3">
+    @foreach(var p in Model.Posts){
+        <div class="col-12 col-md-6"><article class="card h-100"><div class="card-body"><p class="text-secondary small mb-2">@p.Author · @p.CreatedAt.ToString("dd.MM.yyyy HH:mm") UTC</p><h2 class="h5">@p.OutfitName</h2><p class="social-text">@p.Text</p>@if(!p.IsPublic){<p class="text-danger">Gizlenmiş gönderi</p>}<p>@p.LikeCount beğeni · @p.CommentCount yorum</p><a class="btn btn-outline-primary" asp-action="Details" asp-route-id="@p.Id">Detay ve etkileşim</a></div></article></div>
+    }
+    </div>
+    <nav class="mt-4 d-flex gap-3 align-items-center" aria-label="Akış sayfaları">@if(Model.Page>1){<a asp-action="@action" asp-route-page="@(Model.Page-1)">Önceki</a>}<span>Sayfa @Model.Page</span>@if(Model.More){<a asp-action="@action" asp-route-page="@(Model.Page+1)">Sonraki</a>}</nav>
+</div>

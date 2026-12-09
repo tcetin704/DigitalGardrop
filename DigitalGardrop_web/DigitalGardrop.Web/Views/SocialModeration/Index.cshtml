@@ -1,0 +1,6 @@
+@model DigitalGardrop.Web.Services.SocialPage
+@{ViewData["Title"]="İçerik moderasyonu";}
+<div class="outfit-page social-page"><h1>İçerik moderasyonu</h1><p>Paylaşımları ve yorumları yönet.</p><a class="btn btn-outline-secondary mb-3" asp-controller="Admin" asp-action="Index">Kullanıcı yönetimi / mevcut yönetici paneli</a>
+@if(Model.Posts.Count==0){<p class="alert alert-info">Gönderi bulunamadı.</p>}
+@foreach(var p in Model.Posts){<article class="card mb-3"><div class="card-body"><h2 class="h5">@p.OutfitName</h2><p>@p.Author · @(p.IsPublic?"Yayında":"Gizli")</p><p class="social-text">@p.Text</p><p>@p.LikeCount beğeni · @p.CommentCount yorum</p><div class="d-flex gap-2 flex-wrap"><a class="btn btn-outline-primary" asp-action="Details" asp-route-id="@p.Id">Yorumları yönet</a>@if(p.IsPublic){<form asp-action="Hide" asp-route-id="@p.Id" method="post"><button class="btn btn-outline-secondary">Gizle</button></form>}<form asp-action="Delete" asp-route-id="@p.Id" method="post" onsubmit="return confirm('Gönderi kalıcı silinsin mi?')"><button class="btn btn-outline-danger">Kalıcı sil</button></form></div></div></article>}
+<nav class="d-flex gap-3">@if(Model.Page>1){<a asp-action="Index" asp-route-page="@(Model.Page-1)">Önceki</a>}<span>Sayfa @Model.Page</span>@if(Model.More){<a asp-action="Index" asp-route-page="@(Model.Page+1)">Sonraki</a>}</nav></div>
