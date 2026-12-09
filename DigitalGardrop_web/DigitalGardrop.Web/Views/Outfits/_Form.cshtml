@@ -1,0 +1,65 @@
+@model DigitalGardrop.Web.ViewModels.OutfitFormViewModel
+<div asp-validation-summary="All" class="text-danger" role="alert"></div>
+<div class="mb-3">
+    <label asp-for="Name" class="form-label"></label>
+    <input asp-for="Name" class="form-control" maxlength="80" />
+    <span asp-validation-for="Name" class="text-danger"></span>
+</div>
+<div class="mb-4">
+    <label asp-for="Description" class="form-label"></label>
+    <textarea asp-for="Description" rows="3" maxlength="500" class="form-control"></textarea>
+    <span asp-validation-for="Description" class="text-danger"></span>
+</div>
+<fieldset class="mb-4" id="outfitCatalog">
+    <legend class="h4">Gardırobundan kıyafet seç</legend>
+    <p class="text-muted">En az 2, en fazla 30 parça seç. Seçimler kategori filtresi değiştiğinde korunur.</p>
+    @if (Model.Choices.Count < 2)
+    {
+        <p class="alert alert-info">Kombin oluşturabilmek için gardırobunda en az iki kıyafet bulunmalı.
+            <a asp-controller="ClothingItems" asp-action="Create">Kıyafet ekle</a>.</p>
+    }
+    <div class="mb-3">
+        <label for="outfitCategory" class="form-label">Kategori</label>
+        <select id="outfitCategory" class="form-select">
+            <option value="">Tüm kategoriler</option>
+            @foreach (var category in Model.Choices.Select(x => x.Category).Distinct().OrderBy(x => x))
+            {
+                <option value="@category">@category</option>
+            }
+        </select>
+    </div>
+    <span asp-validation-for="SelectedIds" class="text-danger d-block mb-2"></span>
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3" id="outfitChoices">
+        @foreach (var item in Model.Choices)
+        {
+            <div class="col outfit-choice-column" data-category="@item.Category">
+                <label class="card h-100 outfit-choice p-2" for="outfitPiece_@item.Id">
+                    @if (!string.IsNullOrWhiteSpace(item.ImageUrl))
+                    {
+                        <img src="@item.ImageUrl" alt="" class="outfit-photo" loading="lazy" />
+                    }
+                    else
+                    {
+                        <div class="outfit-photo outfit-no-photo" aria-hidden="true">Fotoğraf yok</div>
+                    }
+                    <div class="card-body p-2">
+                        <div class="form-check">
+                            <input class="form-check-input outfit-piece-check" type="checkbox" name="SelectedIds"
+                                   id="outfitPiece_@item.Id" value="@item.Id" checked="@(Model.SelectedIds.Contains(item.Id))" />
+                            <span class="form-check-label fw-semibold outfit-piece-name">@item.Name</span>
+                        </div>
+                        <small class="text-muted">@item.Category · @item.Color · @item.Season · @item.Style</small>
+                    </div>
+                </label>
+            </div>
+        }
+    </div>
+    <p id="outfitNoMatches" class="text-muted mt-3" hidden>Bu kategoride kıyafet bulunamadı.</p>
+</fieldset>
+<section class="card mb-4 p-3" aria-labelledby="outfitPreviewTitle">
+    <h2 class="h5" id="outfitPreviewTitle">Kombin önizlemesi</h2>
+    <p id="outfitSelectionCount" role="status" aria-live="polite">Seçilen parçalar burada gösterilir.</p>
+    <div id="outfitPreview" class="outfit-preview"></div>
+</section>
+<button type="submit" class="btn btn-primary">Kombini kaydet</button>
+<a asp-action="Index" class="btn btn-outline-secondary">Vazgeç</a>

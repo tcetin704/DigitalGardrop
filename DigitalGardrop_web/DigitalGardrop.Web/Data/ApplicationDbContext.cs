@@ -20,10 +20,15 @@ namespace DigitalGardrop.Web.Data
         public DbSet<ClothingCategory> Categories
             => Set<ClothingCategory>();
 
+        public DbSet<Outfit> Outfits => Set<Outfit>();
+
+        public DbSet<OutfitItem> OutfitItems => Set<OutfitItem>();
+
         protected override void OnModelCreating(
             ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            OutfitModelConfiguration.Configure(modelBuilder);
 
             // Mevcut Users tablosunu koru.
             modelBuilder.Entity<AppUser>()

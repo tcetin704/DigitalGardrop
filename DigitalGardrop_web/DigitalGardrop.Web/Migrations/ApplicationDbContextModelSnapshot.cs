@@ -236,6 +236,54 @@ namespace DigitalGardrop.Web.Migrations
                         });
                 });
 
+            modelBuilder.Entity("DigitalGardrop.Web.Models.Outfit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Outfits", (string)null);
+                });
+
+            modelBuilder.Entity("DigitalGardrop.Web.Models.OutfitItem", b =>
+                {
+                    b.Property<int>("OutfitId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ClothingItemId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.HasKey("OutfitId", "ClothingItemId");
+
+                    b.HasIndex("ClothingItemId");
+
+                    b.ToTable("OutfitItems", (string)null);
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<int>", b =>
                 {
                     b.Property<int>("Id")
@@ -386,6 +434,36 @@ namespace DigitalGardrop.Web.Migrations
                     b.Navigation("Owner");
                 });
 
+            modelBuilder.Entity("DigitalGardrop.Web.Models.Outfit", b =>
+                {
+                    b.HasOne("DigitalGardrop.Web.Models.AppUser", "Owner")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("DigitalGardrop.Web.Models.OutfitItem", b =>
+                {
+                    b.HasOne("DigitalGardrop.Web.Models.ClothingItem", "ClothingItem")
+                        .WithMany()
+                        .HasForeignKey("ClothingItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DigitalGardrop.Web.Models.Outfit", "Outfit")
+                        .WithMany("Items")
+                        .HasForeignKey("OutfitId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ClothingItem");
+
+                    b.Navigation("Outfit");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<int>", null)
@@ -445,6 +523,11 @@ namespace DigitalGardrop.Web.Migrations
             modelBuilder.Entity("DigitalGardrop.Web.Models.ClothingCategory", b =>
                 {
                     b.Navigation("ClothingItems");
+                });
+
+            modelBuilder.Entity("DigitalGardrop.Web.Models.Outfit", b =>
+                {
+                    b.Navigation("Items");
                 });
 #pragma warning restore 612, 618
         }

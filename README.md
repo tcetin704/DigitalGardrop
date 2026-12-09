@@ -129,3 +129,14 @@ Mobil uygulama `mobile/` klasöründe `flutter pub get` ve `flutter run` komutla
 - iOS / Mobil Uygulama Geliştirme
 
 Her iki ders kapsamında ortak backend ve veritabanı altyapısı kullanılmaktadır.
+
+## 5. Hafta: Kombin yönetimi
+
+- `/Outfits`: kişisel kombin listesi, oluşturma, detay, düzenleme ve silme.
+- Kombin adı 3–80, isteğe bağlı açıklama en fazla 500 karakter; 2–30 farklı kıyafet seçilir.
+- Kategori filtreli fotoğraflı katalog ve basit canlı önizleme; görseller mevcut gardırop kayıtlarından alınır.
+- Outfits (UserId) ve OutfitItems (OutfitId, ClothingItemId, Position) ilişkileri; birleşik anahtar tekrarı engeller.
+- Bir kıyafet silinirse bağlantısı kaldırılır; kombin korunur ve eksik parçalar uyarısı gösterilir. Kombin silinirse kıyafetler korunur.
+- Kullanıcı yalnızca kendi kombinlerini ve kıyafetlerini seçebilir; bu kişisel ekranda Admin için de aynı sahiplik kuralı geçerlidir.
+- Mac SQLite: uygulama başlangıcında mevcut dosya yedeklenip kombin tabloları eklenir. SQL Server: EF Core `AddOutfitsAndOutfitItems` migration'ı uygulanır.
+- İzole HTTP kabul testi: `bash tools/hafta5-test/run.sh` (geçici SQLite veritabanı; gerçek kayıtlar kullanılmaz).
