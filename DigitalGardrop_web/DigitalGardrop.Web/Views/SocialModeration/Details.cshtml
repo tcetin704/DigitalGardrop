@@ -1,0 +1,6 @@
+@model DigitalGardrop.Web.Services.SocialDetail
+@{ViewData["Title"]="Yorum moderasyonu";var p=Model.Post;}
+<div class="outfit-page social-page"><a asp-action="Index">Moderasyona dön</a><h1 class="mt-3">@p.OutfitName</h1><p class="social-text">@p.Text</p><p>@p.Author · @(p.IsPublic?"Yayında":"Gizli")</p><h2 class="h4">Yorumlar</h2>
+@if(Model.Comments.Count==0){<p>Yorum yok.</p>}
+@foreach(var c in Model.Comments){<article class="border rounded p-3 mb-2"><strong>@c.Author</strong><p class="social-text">@c.Text</p><form asp-action="DeleteComment" asp-route-id="@p.Id" asp-route-commentId="@c.Id" method="post" onsubmit="return confirm('Yorum silinsin mi?')"><button class="btn btn-outline-danger btn-sm">Yorumu kaldır</button></form></article>}
+<nav class="d-flex gap-3">@if(Model.CommentPage>1){<a asp-action="Details" asp-route-id="@p.Id" asp-route-page="@(Model.CommentPage-1)">Önceki</a>}<span>Sayfa @Model.CommentPage</span>@if(Model.MoreComments){<a asp-action="Details" asp-route-id="@p.Id" asp-route-page="@(Model.CommentPage+1)">Sonraki</a>}</nav></div>

@@ -1,0 +1,7 @@
+@model DigitalGardrop.Web.Services.ShareRequest
+@using DigitalGardrop.Web.Services
+@{ ViewData["Title"]="Kombin paylaş"; var choices=(List<SocialChoice>)ViewBag.Choices; }
+<div class="outfit-page social-page"><h1>Kombin paylaş</h1><p>Paylaştığınız kombinin adı, parçaları ve yerel kıyafet görselleri diğer oturum açmış kullanıcılara görünür. Kombini düzenlerseniz gönderi de güncellenir; kombin silinirse gönderi kaldırılır.</p>
+@if(choices.Count==0){<div class="alert alert-info">Paylaşmak için en az iki parçalı bir kombin oluşturun. <a asp-controller="Outfits" asp-action="Create">Kombin oluştur</a></div>}
+else{<form asp-action="Create" method="post"><div asp-validation-summary="All" class="text-danger"></div><label asp-for="OutfitId" class="form-label">Kombin</label><select asp-for="OutfitId" class="form-select mb-3" required><option value="">Kombin seçin</option>@foreach(var c in choices){<option value="@c.Id">@c.Name</option>}</select><label asp-for="Text" class="form-label">Gönderi açıklaması</label><textarea asp-for="Text" class="form-control mb-3" rows="4" maxlength="1000" required></textarea><button class="btn btn-primary" type="submit">Paylaş</button></form>}
+<a class="d-inline-block mt-3" asp-action="Index">Akışa dön</a></div>

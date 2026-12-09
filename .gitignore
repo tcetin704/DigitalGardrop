@@ -46,3 +46,6 @@ build/
 *.db-wal
 
 /DigitalGardrop_web/DigitalGardrop.Web/wwwroot/uploads/
+
+# SQLite social migration backup
+*.social-backup-*.db

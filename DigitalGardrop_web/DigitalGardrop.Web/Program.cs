@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 
 // MVC VE API
+builder.Services.AddScoped<DigitalGardrop.Web.Services.SocialService>();
 builder.Services.AddControllersWithViews();
 
 // SWAGGER
@@ -151,6 +152,7 @@ if (useSqlite && app.Environment.IsDevelopment())
     db.Database.EnsureCreated();
     SqliteIdentityUpgrade.Apply(db);
     DigitalGardrop.Web.Services.SqliteOutfitUpgrade.Apply(db);
+    DigitalGardrop.Web.Services.SqliteSocialUpgrade.Apply(db);
 
     // IDENTITY ROLLERINI OLUSTUR
     var roleManager = scope.ServiceProvider

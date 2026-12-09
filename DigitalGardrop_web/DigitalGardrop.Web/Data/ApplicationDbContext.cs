@@ -24,11 +24,16 @@ namespace DigitalGardrop.Web.Data
 
         public DbSet<OutfitItem> OutfitItems => Set<OutfitItem>();
 
+        public DbSet<DigitalGardrop.Web.Models.Post> Posts => Set<DigitalGardrop.Web.Models.Post>();
+        public DbSet<DigitalGardrop.Web.Models.Comment> Comments => Set<DigitalGardrop.Web.Models.Comment>();
+        public DbSet<DigitalGardrop.Web.Models.Like> Likes => Set<DigitalGardrop.Web.Models.Like>();
+
         protected override void OnModelCreating(
             ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
             OutfitModelConfiguration.Configure(modelBuilder);
+            SocialModelConfiguration.Configure(modelBuilder);
 
             // Mevcut Users tablosunu koru.
             modelBuilder.Entity<AppUser>()
