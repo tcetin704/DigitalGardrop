@@ -1,0 +1,12 @@
+@model DigitalGardrop.Web.Models.Outfit
+@{ ViewData["Title"] = "Kombin sil"; }
+<div class="outfit-page">
+    <h1>Kombini sil</h1>
+    <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+    <p><strong class="text-break">@Model.Name</strong> kombinini silmek istediğine emin misin?</p>
+    <p>Gardırobundaki kıyafetler ve fotoğraflar silinmeyecek.</p>
+    <form asp-action="Delete" asp-route-id="@Model.Id" method="post">
+        <button type="submit" class="btn btn-danger">Evet, kombini sil</button>
+        <a asp-action="Index" class="btn btn-outline-secondary">Vazgeç</a>
+    </form>
+</div>

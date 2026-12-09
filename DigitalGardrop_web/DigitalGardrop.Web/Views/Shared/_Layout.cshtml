@@ -70,6 +70,10 @@
                                 Gardırobum
                             </a>
                         </li>
+                        @if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <li class="nav-item"><a class="nav-link text-dark" asp-controller="Outfits" asp-action="Index">Kombinlerim</a></li>
+                        }
 
                     </ul>
 

@@ -1,0 +1,42 @@
+@model DigitalGardrop.Web.Models.Outfit
+@{ ViewData["Title"] = "Kombin detayı"; }
+<div class="outfit-page">
+    @if (TempData["SuccessMessage"] is string message)
+    {
+        <div class="alert alert-success" role="status">@message</div>
+    }
+    <h1 class="text-break">@Model.Name</h1>
+    <p class="text-muted">@Model.Items.Count parça · @Model.CreatedAt.ToString("dd.MM.yyyy")</p>
+    <p class="text-break">@Model.Description</p>
+    @if (Model.Items.Count < 2)
+    {
+        <div class="alert alert-warning" role="status">Bu kombindeki bazı kıyafetler silinmiş. Kombini düzenleyerek yeni parçalar ekleyebilirsin.</div>
+    }
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3 mb-4">
+        @foreach (var piece in Model.Items.OrderBy(x => x.Position).ThenBy(x => x.ClothingItemId))
+        {
+            <div class="col">
+                <article class="card h-100 p-2">
+                    @if (!string.IsNullOrWhiteSpace(piece.ClothingItem.ImageUrl))
+                    {
+                        <img class="outfit-photo" src="@piece.ClothingItem.ImageUrl" alt="@piece.ClothingItem.Name" />
+                    }
+                    else
+                    {
+                        <div class="outfit-photo outfit-no-photo">Fotoğraf yok</div>
+                    }
+                    <div class="card-body">
+                        <h2 class="h5 text-break">@piece.ClothingItem.Name</h2>
+                        <p>@piece.ClothingItem.Category · @piece.ClothingItem.Color · @piece.ClothingItem.Season · @piece.ClothingItem.Style</p>
+                        <a asp-controller="ClothingItems" asp-action="Details" asp-route-id="@piece.ClothingItemId">Kıyafet detayı</a>
+                    </div>
+                </article>
+            </div>
+        }
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-primary">Kombini düzenle</a>
+        <a asp-action="Delete" asp-route-id="@Model.Id" class="btn btn-outline-danger">Kombini sil</a>
+        <a asp-action="Index" class="btn btn-outline-secondary">Kombinlerim</a>
+    </div>
+</div>

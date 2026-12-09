@@ -150,6 +150,7 @@ if (useSqlite && app.Environment.IsDevelopment())
     // YENI SQLITE VERITABANINI OLUSTUR
     db.Database.EnsureCreated();
     SqliteIdentityUpgrade.Apply(db);
+    DigitalGardrop.Web.Services.SqliteOutfitUpgrade.Apply(db);
 
     // IDENTITY ROLLERINI OLUSTUR
     var roleManager = scope.ServiceProvider

@@ -1,0 +1,12 @@
+@model DigitalGardrop.Web.ViewModels.OutfitFormViewModel
+@{ ViewData["Title"] = "Kombin düzenle"; }
+<div class="outfit-page">
+    <h1 class="mb-3">Kombini düzenle</h1>
+    <form asp-action="Edit" asp-route-id="@Model.Id" method="post">
+        <partial name="_Form" model="Model" />
+    </form>
+</div>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/outfits.js" asp-append-version="true"></script>
+}

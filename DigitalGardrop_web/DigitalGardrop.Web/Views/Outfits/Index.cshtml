@@ -1,0 +1,55 @@
+@model List<DigitalGardrop.Web.Models.Outfit>
+@{ ViewData["Title"] = "Kombinlerim"; }
+<div class="outfit-page">
+    <header class="outfit-hero mb-4">
+        <div><h1>Kombinlerim</h1><p>Gardırobundaki parçalarla kendi tarzını oluştur. Toplam @Model.Count kombin.</p></div>
+        <a asp-action="Create" class="btn btn-light">+ Yeni kombin</a>
+    </header>
+    @if (TempData["SuccessMessage"] is string message)
+    {
+        <div class="alert alert-success" role="status">@message</div>
+    }
+    @if (Model.Count == 0)
+    {
+        <div class="card p-4 text-center">
+            <h2 class="h5">Henüz kombin oluşturmadın.</h2>
+            <p>Gardırobundan kıyafetleri seçerek ilk kombinini oluştur.</p>
+            <div><a asp-action="Create" class="btn btn-primary">İlk kombinimi oluştur</a></div>
+        </div>
+    }
+    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3">
+        @foreach (var outfit in Model)
+        {
+            <div class="col">
+                <article class="card h-100">
+                    <div class="outfit-preview p-3">
+                        @foreach (var piece in outfit.Items.OrderBy(x => x.Position).ThenBy(x => x.ClothingItemId).Take(4))
+                        {
+                            if (!string.IsNullOrWhiteSpace(piece.ClothingItem.ImageUrl))
+                            {
+                                <img src="@piece.ClothingItem.ImageUrl" alt="@piece.ClothingItem.Name" loading="lazy" />
+                            }
+                            else
+                            {
+                                <span class="outfit-no-photo">@piece.ClothingItem.Name</span>
+                            }
+                        }
+                    </div>
+                    <div class="card-body">
+                        <h2 class="h5 text-break">@outfit.Name</h2>
+                        <p class="text-muted text-break">@outfit.Items.Count parça</p>
+                        @if (outfit.Items.Count < 2)
+                        {
+                            <p class="small text-warning-emphasis">Kıyafet silinmesi nedeniyle kombin eksik. Düzenleyerek tamamlayabilirsin.</p>
+                        }
+                        <div class="d-flex gap-2 flex-wrap">
+                            <a asp-action="Details" asp-route-id="@outfit.Id" class="btn btn-outline-primary btn-sm">Detay</a>
+                            <a asp-action="Edit" asp-route-id="@outfit.Id" class="btn btn-outline-secondary btn-sm">Düzenle</a>
+                            <a asp-action="Delete" asp-route-id="@outfit.Id" class="btn btn-outline-danger btn-sm">Sil</a>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        }
+    </div>
+</div>
