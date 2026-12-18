@@ -1,0 +1,90 @@
+@model DigitalGardrop.Web.ViewModels.StyleAssistantPage
+@{ ViewData["Title"] = "Stil Asistanı"; }
+
+<div class="dg-chat-page" id="styleChat"
+     data-ai-configured="@(Model.AiConfigured ? "true" : "false")"
+     data-chat-url="/api/styleassistant/chat">
+    <div class="dg-chat-panel">
+        <header class="dg-chat-header">
+            <div class="dg-chat-identity">
+                <span class="dg-chat-avatar" aria-hidden="true">✦</span>
+                <div>
+                    <h1>Stil Asistanı</h1>
+                    <span id="styleMode" class="dg-chat-mode">
+                        <span class="dg-chat-dot" aria-hidden="true"></span>
+                        @(Model.AiConfigured ? "Yerel mod · AI hazır" : "Yerel mod")
+                    </span>
+                </div>
+            </div>
+            <div class="dg-chat-actions">
+                <button type="button" id="styleAiButton" class="dg-chat-action" aria-expanded="false"
+                        aria-controls="styleAiConsent" disabled="@(!Model.AiConfigured)">
+                    AI'yi aç
+                </button>
+                <button type="button" id="styleNewChat" class="dg-chat-action" title="Konuşmayı temizle">Yeni sohbet</button>
+            </div>
+        </header>
+
+        <div class="dg-chat-consent" id="styleAiConsent" hidden>
+            <p>AI açıkken mesajların, son dört sohbet turun ve gardırobundaki kıyafetlerin ID, kategori, renk, mevsim ve stil etiketleri OpenAI'ye gönderilir. Fotoğraf, profil ve kıyafet adları ayrıca gönderilmez. Web araştırması istediğinde son mesajın OpenAI web aramasına gönderilir; bu işlem API kullanım ücreti oluşturabilir. Mesajlarına kişisel bilgi yazma.</p>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" id="styleAiAccept" class="btn btn-sm btn-primary">Kabul et ve aç</button>
+                <button type="button" id="styleAiCancel" class="btn btn-sm btn-outline-secondary">Vazgeç</button>
+            </div>
+        </div>
+
+        <section id="styleThread" class="dg-chat-thread" aria-label="Stil sohbeti" role="log" aria-live="polite" aria-relevant="additions">
+            <div class="dg-chat-row dg-chat-assistant" id="styleWelcome">
+                <span class="dg-chat-message-avatar" aria-hidden="true">✦</span>
+                <div class="dg-chat-bubble">
+                    <p>Selam! Bugün ne giyeceğini birlikte seçelim.</p>
+                    <p>Gardırobundaki kıyafetleri listeleyebilir, hava durumuna bakabilir, yeni kombin hazırlayabilir veya kayıtlı kombinlerinden seçim yapabilirim.</p>
+                </div>
+            </div>
+            @if (Model.Result is not null)
+            {
+                <div class="dg-chat-row dg-chat-user"><div class="dg-chat-bubble">@Model.Request.Prompt</div></div>
+                <article class="dg-chat-row dg-chat-assistant" id="styleResult">
+                    <span class="dg-chat-message-avatar" aria-hidden="true">✦</span>
+                    <div class="dg-chat-bubble">
+                        <p>@Model.Result.Message</p>
+                        @foreach (var item in Model.Result.Items)
+                        {
+                            <a class="dg-chat-server-item" asp-controller="ClothingItems" asp-action="Details" asp-route-id="@item.Id">@item.Name · @item.Color</a>
+                        }
+                        @foreach (var warning in Model.Result.Warnings)
+                        {
+                            <p class="dg-chat-notice">@warning</p>
+                        }
+                        <small class="dg-chat-source">@(Model.Result.Source == "ai" ? "Yapay zekâ" : "Yerel öneri")</small>
+                    </div>
+                </article>
+            }
+        </section>
+
+        <form id="styleChatForm" asp-action="Index" method="post" class="dg-chat-composer">
+            <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+            <div id="styleChatError" class="dg-chat-error" role="alert" hidden></div>
+            <div class="dg-chat-input-row">
+                <label class="visually-hidden" for="styleChatInput">Mesajın</label>
+                <textarea id="styleChatInput" name="Request.Prompt" rows="1" required maxlength="1000"
+                          placeholder="Mesajını yaz... Örneğin: Yarın Ankara’da ne giyeyim?"></textarea>
+                <button id="styleChatSend" type="submit" class="dg-chat-send" aria-label="Mesajı gönder" title="Gönder">
+                    <span aria-hidden="true">↑</span>
+                    <span class="visually-hidden">Gönder</span>
+                </button>
+            </div>
+            <div class="dg-chat-footnote">
+                <span>
+                    @(Model.AiConfigured ? "AI açılana kadar mesajlar yerel olarak işlenir." : "AI anahtarı tanımlı değil; yerel asistan yanıt verir.")
+                    Hava için şehir yazarsan şehir bilgisi Open-Meteo'ya iletilir.
+                </span>
+                <span>Enter ile gönder</span>
+            </div>
+            <noscript><p class="text-muted small">JavaScript kapalı. Tek mesajlık yerel öneriyi kullanabilirsin.</p></noscript>
+        </form>
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/style-assistant.js" asp-append-version="true"></script>
+}

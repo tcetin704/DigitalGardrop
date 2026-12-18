@@ -1,3 +1,6 @@
+using System.Security.Claims;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using DigitalGardrop.Web.Data;
 using DigitalGardrop.Web.Models;
 using DigitalGardrop.Web.Services;
@@ -9,6 +12,51 @@ var builder = WebApplication.CreateBuilder(args);
 // MVC VE API
 builder.Services.AddScoped<DigitalGardrop.Web.Services.SocialService>();
 builder.Services.AddControllersWithViews();
+
+// 7. HAFTA: Stil asistanı ve bağımsız zaman aşımı olan harici servisler.
+builder.Services.AddScoped<StyleAssistantService>();
+builder.Services.AddScoped<StyleChatService>();
+builder.Services.AddScoped<StyleExternalServices>();
+builder.Services.AddHttpClient("StyleAi", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(20);
+    client.MaxResponseContentBufferSize = 256 * 1024;
+})
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient("StyleChatAi", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(38);
+    client.MaxResponseContentBufferSize = 256 * 1024;
+})
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient("StyleWeb", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(50);
+    client.MaxResponseContentBufferSize = 512 * 1024;
+})
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient("StyleWeather", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(5);
+    client.MaxResponseContentBufferSize = 128 * 1024;
+})
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("style-assistant", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 12, Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0, AutoReplenishment = true
+            }));
+    options.OnRejected = async (context, ct) =>
+    {
+        await context.HttpContext.Response.WriteAsync("Çok fazla öneri istendi. Bir dakika sonra tekrar dene.", ct);
+    };
+});
 
 // SWAGGER
 builder.Services.AddEndpointsApiExplorer();
@@ -257,6 +305,7 @@ app.UseAuthentication();
 
 // ROL TABANLI YETKILENDIRME
 app.UseAuthorization();
+app.UseRateLimiter();
 
 // STATIK DOSYA ENDPOINTLERI
 app.MapStaticAssets();

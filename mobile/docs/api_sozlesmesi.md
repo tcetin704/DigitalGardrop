@@ -296,3 +296,57 @@ profilinden alınmıştır. Taban adreste gizli anahtar bulunmaz.
   (`POST /api/account/login`, `register`, `logout`). Mobil uygulama artık
   HTML formu ayrıştırmıyor; oturum yine Identity çerezi. JWT bu plan
   kapsamında gerekmediği için kullanılmadı.
+
+## 7. hafta web servis sözleşmesi: Stil asistanı
+
+Mobil stil asistanı arayüzü bu web değişikliği kapsamında eklenmemiştir. Aynı sunucu uç noktası ileride mobil istemciden kullanılabilir.
+
+- GET `/api/styleassistant/antiforgery-token` (oturum zorunlu): `{"requestToken":"..."}`.
+- POST `/api/styleassistant/recommend` (Identity çerezi + `RequestVerificationToken` başlığı):
+  ```json
+  {
+    "prompt": "Soğuk bir günde toplantıya gideceğim.",
+    "occasion": "auto",
+    "climate": "auto",
+    "city": null,
+    "selectedIds": [],
+    "allowExternalAi": false
+  }
+  ```
+- `occasion`: auto/casual/formal/sport; `climate`: auto/warm/mild/cold.
+- `selectedIds`: boş ise ilk 120 kişisel kıyafet; en çok 30 farklı ID gönderilebilir. Başka kullanıcının kaydı reddedilir.
+- `allowExternalAi` yalnız açık kullanıcı onayıyla true olmalıdır; kişisel bilgi, fotoğraf, kıyafet adı, hesap bilgisi ve şehir alanı AI sağlayıcısına gönderilmez; talep metni ve kıyafet ID/etiketleri gönderilir. Şehir verilirse Open-Meteo'ya şehir ve yaklaşık koordinatı iletilir.
+- 200: `source` (local/ai), `message`, `occasion`, `climate`, `weather` (null veya location/temperatureC), `items` (id/name/category/color/season/style/imageUrl), `missingCategories`, `warnings`.
+- 400: doğrulama, sahiplik/seçim veya CSRF hatası; 401: oturum yok; 429: dakika başına istek sınırı.
+
+
+### Stil sohbeti (web mesaj arayüzü)
+
+`POST /api/styleassistant/chat`: Identity çerezi + antiforgery başlığı. Örnek:
+
+```json
+{
+  "message": "Daha spor olsun",
+  "history": [
+    {"role":"user","text":"Soğuk havada kombin öner","itemIds":[]},
+    {"role":"assistant","text":"Şu parçaları seçtim.","itemIds":[5,9]}
+  ],
+  "allowExternalAi": false
+}
+```
+
+En çok dört tam kullanıcı/asistan turu. Cevap `source`, `message`, `intent`, `items`, `weather`, `missingCategories` ve `warnings` içerir. Kartlar yalnız geçerli kişisel gardırop ID'leridir. Kullanıcı açık onay verirse mesaj ve önceki turlar OpenAI'ye iletilir; fotoğraf, kullanıcı profili ve kıyafet adı ayrıca gönderilmez. Mobil sohbet ekranı henüz eklenmedi.
+
+### Stil sohbeti katalog/web/kombin uzantısı
+
+`intent`: `catalog` (tüm eşleşen kişisel kayıtlar), `saved` (kayıtlı kombinler), `web` (kaynaklı araştırma), `save` (kaydetme onayı), `outfit` veya `advice`.
+`source`: `local`, `ai`, `catalog`, `weather`, `web`. `savedOutfits` varsa id/name/items dizisi; `citations` varsa start/end/url/title dizisi. Hava nesnesi isteğe bağlı date/minC/maxC/rainProbability/condition alanlarıyla genişletildi.
+Geçmişteki assistant turuna isteğe bağlı `intent` eklenebilir; sadece kombin önerisinin (outfit/save) parça ID'leri kaydetme doğrulamasında kullanılır.
+
+POST `/api/styleassistant/save-outfit`: oturum + antiforgery gerektirir.
+
+```json
+{"name":"Toplantı kombinim","itemIds":[5,9,11]}
+```
+
+201: id/name/items; 400: isim/seçim/sahiplik/antiforgery hatası; 401: oturum yok; 429: limit. Kombinlerim ekranı aynı veritabanı kayıtlarını gösterir. Kaydetme için 2–30 benzersiz, kullanıcıya ait kıyafet gereklidir. AI web araması yalnız kullanıcı açık onay verdiğinde ve web talebi olduğunda çağrılır. Son mesaj dış servise iletilir; kıyafet listesi ve geçmiş gönderilmez.
