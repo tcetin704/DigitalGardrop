@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -71,6 +72,28 @@ class ApiClient {
     return _jsonCoz(yanit, adres);
   }
 
+  // Yalnızca yetkili API üzerinden özel sonuç görseli.
+  Future<Uint8List> denemeGorseli(String kimlik) async {
+    if (!RegExp(r'^[a-fA-F0-9-]{36}$').hasMatch(kimlik)) {
+      throw const ApiException(ApiHataTuru.gecersizVeri);
+    }
+    final adres = _adresOlustur('/api/tryon/$kimlik/image');
+    final yanit = await _gonder(
+      'GET',
+      adres,
+      basliklar: {'Accept': 'image/jpeg'},
+    );
+    _durumKodunuKontrolEt(yanit, adres);
+    if (yanit.headers['content-type']?.split(';').first != 'image/jpeg' ||
+        yanit.bodyBytes.length > 5242880 ||
+        yanit.bodyBytes.length < 3 ||
+        yanit.bodyBytes[0] != 255 ||
+        yanit.bodyBytes[1] != 216) {
+      throw const ApiException(ApiHataTuru.gecersizVeri);
+    }
+    return yanit.bodyBytes;
+  }
+
   // 5. HAFTA: YAZMA ISTEKLERI (POST / PUT / DELETE)
 
   /// JSON gövdeli POST isteği; sunucunun döndürdüğü JSON'u verir (201).
@@ -90,10 +113,11 @@ class ApiClient {
     required String alanAdi,
     required List<int> baytlar,
     required String dosyaAdi,
+    Map<String, String> alanlar = const {},
   }) => _yazmaIstegi(
     'POST',
     yol,
-    dosya: (alanAdi: alanAdi, baytlar: baytlar, ad: dosyaAdi),
+    dosya: (alanAdi: alanAdi, baytlar: baytlar, ad: dosyaAdi, alanlar: alanlar),
   );
 
   /// 6. HAFTA: Oturum gerektirmeyen JSON POST (giriş ve kayıt).
@@ -156,7 +180,9 @@ class ApiClient {
       yenile: false,
     );
 
-    if (yanit.statusCode == 400 && _dogrulamaHatalari(yanit).isEmpty) {
+    if (yanit.statusCode == 400 &&
+        _dogrulamaHatalari(yanit).isEmpty &&
+        yol != '/api/tryon') {
       yanit = await _yazmaIsteginiGonder(
         metot,
         adres,
@@ -184,6 +210,7 @@ class ApiClient {
     if (dosya != null) {
       final istek = http.MultipartRequest(metot, adres)
         ..headers.addAll({..._apiBasliklari, antiforgeryBaslikAdi: anahtar})
+        ..fields.addAll(dosya.alanlar)
         ..files.add(
           http.MultipartFile.fromBytes(
             dosya.alanAdi,
@@ -268,7 +295,13 @@ class ApiClient {
     if (jsonGovde != null) {
       istek.body = jsonEncode(jsonGovde);
     }
-    return _istekGonder(istek, adres);
+    return _istekGonder(
+      istek,
+      adres,
+      zamanAsimi: adres.path == '/api/styleassistant/chat'
+          ? const Duration(seconds: 70)
+          : null,
+    );
   }
 
   /// Tüm istekler için ortak adım: çerezleri ekle, yönlendirmeyi takip etme,
@@ -421,7 +454,7 @@ class ApiClient {
     try {
       final json = jsonDecode(_govdeyiOku(yanit));
       if (json is Map) {
-        final aciklama = json['detail'] ?? json['title'];
+        final aciklama = json['detail'] ?? json['message'] ?? json['title'];
         if (aciklama is String && aciklama.trim().isNotEmpty) {
           return aciklama.trim();
         }
@@ -463,4 +496,9 @@ class ApiClient {
 }
 
 /// Yüklenecek dosya bilgisi.
-typedef _Dosya = ({String alanAdi, List<int> baytlar, String ad});
+typedef _Dosya = ({
+  String alanAdi,
+  List<int> baytlar,
+  String ad,
+  Map<String, String> alanlar,
+});

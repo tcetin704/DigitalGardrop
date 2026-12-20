@@ -8,6 +8,7 @@ import '../services/oturum_servisi.dart';
 import '../services/yonetim_servisi.dart';
 import 'gardirobum_sayfasi.dart';
 import 'profil_sayfasi.dart';
+import 'studyo_sayfasi.dart';
 import 'yonetim_sayfasi.dart';
 
 /// 6. HAFTA: Giriş sonrası ana ekran; Material 3 NavigationBar ile sekmeler.
@@ -67,12 +68,21 @@ class _AnaKabukState extends State<AnaKabuk> {
     final yonetici =
         oturum != null && yonetim != null && (_hesap?.yoneticiMi ?? false);
 
+    final repo = widget.repository;
     final sayfalar = <Widget>[
-      AnaSayfa(
-        onGardirobaGit: () => setState(() => _sekme = 1),
-        girisDugmesiniGoster: false,
-      ),
+      if (oturum != null && repo is ApiKiyafetRepository)
+        StudyoSayfasi(
+          servis: repo.studyo,
+          ad: _hesap?.ad,
+          gardirobuAc: () => setState(() => _sekme = 1),
+        )
+      else
+        AnaSayfa(
+          onGardirobaGit: () => setState(() => _sekme = 1),
+          girisDugmesiniGoster: false,
+        ),
       GardirobumSayfasi(
+        aktif: _sekme == 1,
         repository: widget.repository,
         oturum: oturum,
         onCikis: widget.onCikis,

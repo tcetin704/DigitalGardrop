@@ -23,6 +23,8 @@ namespace DigitalGardrop.Web.Data
         public DbSet<Outfit> Outfits => Set<Outfit>();
 
         public DbSet<OutfitItem> OutfitItems => Set<OutfitItem>();
+        public DbSet<TryOnResult> TryOnResults => Set<TryOnResult>();
+        public DbSet<StyleConversation> StyleConversations => Set<StyleConversation>();
 
         public DbSet<DigitalGardrop.Web.Models.Post> Posts => Set<DigitalGardrop.Web.Models.Post>();
         public DbSet<DigitalGardrop.Web.Models.Comment> Comments => Set<DigitalGardrop.Web.Models.Comment>();
@@ -34,6 +36,8 @@ namespace DigitalGardrop.Web.Data
             base.OnModelCreating(modelBuilder);
             OutfitModelConfiguration.Configure(modelBuilder);
             SocialModelConfiguration.Configure(modelBuilder);
+            TryOnModelConfiguration.Configure(modelBuilder);
+            StyleConversationConfiguration.Configure(modelBuilder);
 
             // Mevcut Users tablosunu koru.
             modelBuilder.Entity<AppUser>()

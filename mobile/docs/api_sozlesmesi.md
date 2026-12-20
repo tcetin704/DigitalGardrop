@@ -350,3 +350,43 @@ POST `/api/styleassistant/save-outfit`: oturum + antiforgery gerektirir.
 ```
 
 201: id/name/items; 400: isim/seçim/sahiplik/antiforgery hatası; 401: oturum yok; 429: limit. Kombinlerim ekranı aynı veritabanı kayıtlarını gösterir. Kaydetme için 2–30 benzersiz, kullanıcıya ait kıyafet gereklidir. AI web araması yalnız kullanıcı açık onay verdiğinde ve web talebi olduğunda çağrılır. Son mesaj dış servise iletilir; kıyafet listesi ve geçmiş gönderilmez.
+
+## 8. hafta – Kombin, stil asistanı ve sanal deneme
+
+Bütün aşağıdaki uç noktalar oturum çerezi ister. POST/PUT/DELETE isteklerinde mevcut `RequestVerificationToken` kullanılır.
+
+| Yöntem | Adres | Sonuç |
+|---|---|---|
+| GET | /api/outfits | Kullanıcıya ait kombin dizisi (id, name, description, createdAt, items) |
+| POST | /api/outfits | name, description?, itemIds (2–30 farklı, sahibine ait parça); 201 |
+| GET/PUT/DELETE | /api/outfits/{id} | Kendi kombininin detayı/güncellemesi/silmesi |
+| POST | /api/styleassistant/chat | message, history, allowExternalAi; 200 öneri |
+| GET | /api/tryon/catalog | configured, maxPieces (10), clothes, outfits; available ve unavailableReason uygunluk alanları |
+| GET | /api/tryon/profile | Yalnız oturum sahibinin profil ölçüleri ve kayıt durumu; fotoğraf baytları dönmez |
+| POST | /api/tryon/profile | multipart front, side, back, heightCm, chestCm, waistCm, hipCm, consent=true; fotoğraflar sunucuda şifreli saklanır |
+| DELETE | /api/tryon/profile | Yalnız sahibinin kişisel deneme profilini siler; 204 |
+| POST | /api/tryon | multipart photo VEYA useSavedProfile=true, consent=true, clothingItemId VEYA outfitId; 202 |
+| GET | /api/tryon | Özel deneme kayıtları |
+| GET | /api/tryon/{id} | Pending/Processing/Succeeded/Failed |
+| GET | /api/tryon/{id}/image | Yalnız sahibi için JPEG, cache kapalı |
+| DELETE | /api/tryon/{id} | Denemeyi ve sonucu siler; 204 |
+
+Sanal deneme profili görüntüleri `wwwroot` dışında Data Protection ile şifrelenerek tutulur. Kayıtlı profil ile bir deneme başlatıldığında ön/yan/arka görüntüler ve ölçüler seçilen görsel sağlayıcısına tekrar gönderilir; her deneme için kullanıcı onayı gerekir. Web arayüzündeki **Sanal Podyumum** sayfası özel sonuç arşividir. Görsel sağlayıcı 2D çıktı üretir; 3D ağ/mesh modeli bu API sözleşmesinde yer almaz.
+
+Sanal deneme 2–10 parçalı kombinleri (veya tek kıyafeti) kabul eder. `unavailableReason` seçim uygun değilse nedenini açıklar. Kıyafet görüntüleri eski API'deki göreli /uploads adresleriyle gelir. Sanal deneme sonucu çerezli istekle alınır; genel resim klasöründe değildir. Oturum yoksa 401, yabancı kayıt 404, onay/format hatası 400, kuyruk dolu 409, hız sınırı 429. Ağ kesintisinde tekrar dene/yenile; belirsiz gönderim hatasında tekrar göndermeden geçmişi kontrol et. Fiziksel cihaz ve web istemcisi aynı sunucuya bağlanmalıdır. Fotoğraf verisi yalnız açık onayla dış sağlayıcıya gönderilir. API anahtarı yalnız backend'de bulunur.
+
+### Kalıcı sohbet arşivi — web arayüzü için yeni JSON API
+
+Oturum zorunludur; tüm yazma/silme işlemlerinde mevcut RequestVerificationToken kullanılmalıdır.
+Yalnız oturumdaki kullanıcıya ait konuşmalar bulunur. Eski `POST /api/styleassistant/chat` stateless API değişmeden çalışır.
+
+| İşlem | Endpoint | Veri / durum |
+|---|---|---|
+| Liste | GET /api/styleassistant/conversations | id, title, updatedAt listesi |
+| Aç | GET /api/styleassistant/conversations/{id} | İsim, güncelleme zamanı, exchanges (message, answer, createdAt) |
+| İlk mesaj | POST /api/styleassistant/conversations | message, allowExternalAi → 201, conversation ve answer |
+| Sürdür | POST /api/styleassistant/conversations/{id}/messages | message, allowExternalAi → 200, conversation ve answer; geçmiş sunucudan |
+| Adlandır | PUT /api/styleassistant/conversations/{id} | title → 200 |
+| Sil | DELETE /api/styleassistant/conversations/{id} | 204 |
+
+Başka kullanıcıya ait kimlik 404; eşzamanlı değişiklik ya da arşiv sınırı 409; oturumsuz 401. Yeni/yeniden açılan konuşmada harici AI onayı web istemcisinde kapalıdır. Flutter arşiv ekranı bu güncellemede eklenmemiştir.

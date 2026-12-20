@@ -48,6 +48,10 @@
 
             </dl>
 
+            @if (Model.UserId?.ToString() == User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value && !string.IsNullOrWhiteSpace(Model.ImageUrl))
+            {
+                <a asp-controller="TryOn" asp-action="Index" asp-route-clothingItemId="@Model.Id" class="btn btn-outline-dark">Sanal dene</a>
+            }
             <a asp-action="Edit"
                asp-route-id="@Model.Id"
                class="btn btn-warning">

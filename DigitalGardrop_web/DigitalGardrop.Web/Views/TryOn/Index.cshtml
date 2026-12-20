@@ -1,0 +1,100 @@
+@{ ViewData["Title"] = "Sanal Deneme"; }
+@section Styles {
+    <link rel="stylesheet" href="~/css/tryon.css" asp-append-version="true" />
+}
+<div id="tryon" class="fitting">
+    <div class="fit-heading">
+        <div>
+            <h1>Sanal deneme</h1>
+            <p>Gardırobundaki parçaları kendi fotoğrafında gör.</p>
+        </div>
+        <a href="#fit-history">Denemelerim <span aria-hidden="true">↓</span></a>
+    </div>
+    <div id="fit-setup" class="fit-notice" hidden>Görsel servisi şu an bağlı değil. Deneme yaparsan fotoğrafın dışarı gönderilmez ve işlem hata durumuyla kaydedilir.</div>
+    <section class="fit-panel fit-profile-panel" aria-labelledby="fit-profile-title">
+        <div class="fit-heading"><div><h2 id="fit-profile-title">Tek seferlik kişisel profil</h2><p>Vücut fotoğrafların, yakın plan yüz referansın ve ölçülerin şifreli saklanır; sonraki denemelerde tekrar yüklemen gerekmez.</p></div><span id="fit-profile-status" class="fit-profile-status">Profil kontrol ediliyor…</span></div>
+        <form id="fit-profile-form" enctype="multipart/form-data">
+            @Html.AntiForgeryToken()
+            <div class="fit-profile-fields">
+                <label>Önden fotoğraf<input type="file" name="front" accept="image/*,.heic,.heif" required /></label>
+                <label>Yandan fotoğraf<input type="file" name="side" accept="image/*,.heic,.heif" required /></label>
+                <label>Arkadan fotoğraf<input type="file" name="back" accept="image/*,.heic,.heif" required /></label>
+                <label>Yakın plan yüz fotoğrafı<input type="file" name="face" accept="image/*,.heic,.heif" required /><small>Önden, net, iyi ışıkta; filtre, güneş gözlüğü veya başı örten aksesuar olmadan.</small></label>
+                <label>Boy (cm)<input type="number" name="heightCm" min="120" max="230" required /></label>
+                <label>Göğüs (cm)<input type="number" name="chestCm" min="50" max="180" required /></label>
+                <label>Bel (cm)<input type="number" name="waistCm" min="40" max="180" required /></label>
+                <label>Kalça (cm)<input type="number" name="hipCm" min="50" max="200" required /></label>
+            </div>
+            <p id="fit-profile-update-tip" class="fit-tip" hidden>Mevcut üç vücut fotoğrafını saklayabilirsin. Yalnızca yeni yüz fotoğrafını seç veya yüz koruma alanını güncelle.</p>
+            <p class="fit-tip">Net, aynı kişiye ait fotoğraflar seç. Fotoğraflar yükleme öncesi yüksek kaliteli JPEG biçimine dönüştürülür. Tarayıcı fotoğrafı açamazsa JPEG olarak dışa aktar.</p>
+            <section id="fit-mask-panel" class="fit-mask-panel" hidden>
+                <div>
+                    <h3>Yüzü koru</h3>
+                    <p>Ön fotoğrafta yüzünü, saçını ve kulaklarını kapsayan bir alanı sürükleyerek işaretle. Bu bölge AI düzenlemesine karşı maske ile korunmaya çalışılır.</p>
+                    <p class="fit-tip">İsteğe bağlıdır. Klavyeyle Enter başlangıç alanı, yön tuşları taşıma, Shift + yön tuşları boyutlandırma sağlar.</p>
+                    <button id="fit-mask-clear" class="fit-link" type="button">İşareti kaldır</button>
+                    <p id="fit-mask-status" class="fit-profile-status" role="status">Henüz alan seçilmedi.</p>
+                </div>
+                <div class="fit-mask-preview"><canvas id="fit-mask-canvas" tabindex="0" role="img" aria-label="Yüz koruma alanı seçimi; sürükleyerek alan seç"></canvas></div>
+            </section>
+            <label class="fit-consent"><input type="checkbox" name="consent" value="true" required /><span>Bana ait fotoğrafların, varsa yüz referansımın ve ölçülerimin şifreli kişisel profilimde saklanmasını ve bir sanal denemeyi onayladığımda OpenAI görsel servisine gönderilmesini onaylıyorum.</span></label>
+            <div class="fit-profile-actions"><button type="submit" class="fit-profile-save">Profili kaydet / güncelle</button><button type="button" id="fit-profile-delete" class="fit-link fit-remove" hidden>Profilimi sil</button></div>
+            <p id="fit-profile-upload-status" role="status" aria-live="polite"></p>
+            <p id="fit-profile-error" role="alert" hidden></p>
+        </form>
+    </section>
+    <form id="fit-form" class="fit-workspace" enctype="multipart/form-data" method="post" action="/api/tryon">
+        @Html.AntiForgeryToken()
+        <section class="fit-panel fit-photo">
+            <h2><span>1</span> Fotoğrafın</h2>
+            <label id="fit-saved-choice" class="fit-saved-choice" hidden><input type="checkbox" id="fit-use-profile" checked /> Kayıtlı kişisel profilimi kullan</label>
+            <label class="fit-upload">
+                <input type="file" id="fit-file" accept="image/jpeg,image/png,image/webp" aria-label="Kendi fotoğrafını seç" />
+                <img id="fit-preview" alt="Seçtiğin fotoğraf" hidden />
+                <span class="fit-hint">
+                    <svg width="126" height="142" viewBox="0 0 126 142" aria-hidden="true" fill="none">
+                        <path d="M14 35V18a8 8 0 0 1 8-8h17m48 0h17a8 8 0 0 1 8 8v17M14 104v17a8 8 0 0 0 8 8h17m48 0h17a8 8 0 0 0 8-8v-17" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>
+                        <circle cx="63" cy="46" r="17" fill="#accfc9"/>
+                        <path d="M31 102c1-25 13-32 32-32s31 7 32 32z" fill="#accfc9"/>
+                        <circle cx="92" cy="100" r="17" fill="#17697c" stroke="#f1f8f7" stroke-width="3"/>
+                        <path d="M85 100h14m-7-7v14" stroke="white" stroke-width="2.2" stroke-linecap="round"/>
+                    </svg>
+                    <strong>Fotoğraf seç</strong>
+                    <small>JPG, PNG veya WebP · En fazla 5 MB</small>
+                </span>
+                <span class="fit-replace" hidden>Fotoğrafı değiştir</span>
+            </label>
+            <p class="fit-tip" id="fit-photo-tip">İyi ışıkta, önden çekilmiş ve tüm vücudunun göründüğü bir fotoğraf seç.</p>
+        </section>
+        <section class="fit-panel">
+            <h2><span>2</span> Ne denemek istersin?</h2>
+            <div class="fit-toggle" role="group" aria-label="Deneme türü">
+                <button type="button" data-kind="clothes" aria-pressed="true">Tek parça</button>
+                <button type="button" data-kind="outfits" aria-pressed="false">Kombinlerim</button>
+            </div>
+            <div class="fit-tools">
+                <input id="fit-search" type="search" placeholder="Gardırobunda ara" aria-label="Gardırobunda ara" />
+                <span id="fit-total"></span>
+            </div>
+            <div id="fit-choices" class="fit-choices" role="group" aria-label="Gardırop seçenekleri" aria-live="polite">Gardırobun yükleniyor…</div>
+            <p id="fit-selection" class="fit-tip" aria-live="polite"></p>
+            <label class="fit-consent">
+                <input type="checkbox" id="fit-consent" required />
+                <span>18 yaşından büyüğüm. Bana ait, giyinik fotoğrafımın (kayıtlı profil kullanıyorsam yüz referansım ve ölçülerim dahil) ve seçtiğim kıyafet görsellerinin bu deneme için OpenAI’a gönderilmesini onaylıyorum.</span>
+            </label>
+            <button class="fit-submit" id="fit-start" type="submit" disabled>Denemeyi başlat <span aria-hidden="true">→</span></button>
+            <p class="fit-legal">Yüksek kaliteli AI üretimi ücretli olabilir ve biraz daha uzun sürebilir. Sonuç yaklaşık görseldir; yüzün birebir korunması veya tam beden uyumu garanti değildir. Kayıtlı profil fotoğrafları şifreli saklanır ve deneme sırasında seçtiğin sağlayıcıya gönderilir.</p>
+            <div role="alert" id="fit-error" hidden></div>
+        </section>
+    </form>
+    <section id="fit-history" class="fit-panel fit-history">
+        <div class="fit-heading">
+            <div><h2>Denemelerim</h2><p>Sonuçları yalnızca sen görebilirsin.</p></div>
+            <button class="fit-link" id="fit-refresh" type="button">Yenile</button>
+        </div>
+        <div id="fit-results" aria-live="polite"></div>
+    </section>
+</div>
+@section Scripts {
+    <script src="~/js/tryon.js" asp-append-version="true" defer></script>
+}

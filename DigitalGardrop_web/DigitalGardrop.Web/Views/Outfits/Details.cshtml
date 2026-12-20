@@ -35,6 +35,7 @@
         }
     </div>
     <div class="d-flex gap-2 flex-wrap">
+        <a asp-controller="TryOn" asp-action="Index" asp-route-outfitId="@Model.Id" class="btn btn-outline-dark">Sanal dene</a>
         <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-primary">Kombini düzenle</a>
         @if (Model.Items.Count >= 2)
         {

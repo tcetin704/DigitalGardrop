@@ -22,7 +22,8 @@ namespace DigitalGardrop.Web.Services
 
         public static async Task<SaveResult> SaveAsync(
             IFormFile photo, IWebHostEnvironment environment,
-            string category, int ownerId, CancellationToken cancellationToken = default)
+            string category, int ownerId, CancellationToken cancellationToken = default,
+            Func<byte[], CancellationToken, Task<byte[]>>? processClothingImage = null)
         {
             if (category is not ("clothing" or "profile") || ownerId <= 0)
                 throw new ArgumentException("Gecersiz gorsel klasoru/kullanici.");
@@ -50,6 +51,21 @@ namespace DigitalGardrop.Web.Services
                 !HasExpectedSignature(contents, extension))
             {
                 return new(null, "Dosya içeriği seçilen görsel formatıyla uyuşmuyor.");
+            }
+
+            if (category == "clothing")
+            {
+                try
+                {
+                    contents = TryOnImages.NormalizeClothing(contents);
+                    if (processClothingImage is not null)
+                        contents = TryOnImages.NormalizeClothing(await processClothingImage(contents, cancellationToken));
+                    extension = ".jpg";
+                }
+                catch (TryOnException ex) { return new(null, ex.Message); }
+                catch (HttpRequestException) { return new(null, "AI görsel işleme servisine erişilemedi. Sonra tekrar dene veya AI seçeneğini kapat."); }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                { return new(null, "AI görsel işleme zaman aşımına uğradı. Sonra tekrar dene veya AI seçeneğini kapat."); }
             }
 
             string ownerFolder = ownerId.ToString(CultureInfo.InvariantCulture);

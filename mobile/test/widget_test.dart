@@ -20,7 +20,9 @@ import 'package:digital_gardrop_mobile/services/yonetim_servisi.dart';
 import 'package:digital_gardrop_mobile/services/fotograf_secici.dart';
 import 'package:digital_gardrop_mobile/models/category.dart';
 import 'package:digital_gardrop_mobile/models/hesap_bilgisi.dart';
+
 import 'dart:typed_data';
+
 import 'package:digital_gardrop_mobile/widgets/kiyafet_karti.dart';
 
 void main() {
@@ -38,22 +40,13 @@ void main() {
     await tester.pumpAndSettle();
 
     // Ana sayfa basligini kontrol et.
-    expect(
-      find.text('Gardırobuna Hoş Geldin!'),
-      findsOneWidget,
-    );
+    expect(find.text('Gardırobuna Hoş Geldin!'), findsOneWidget);
 
     // Kategori basligini kontrol et.
-    expect(
-      find.text('Kıyafet Kategorileri'),
-      findsOneWidget,
-    );
+    expect(find.text('Kıyafet Kategorileri'), findsOneWidget);
 
     // Ornek kiyafet kontrolu.
-    expect(
-      find.text('Siyah Basic Tişört'),
-      findsOneWidget,
-    );
+    expect(find.text('Siyah Basic Tişört'), findsOneWidget);
 
     // Ana sayfanin temel yapisini kontrol et (alt menulu kabuk icinde).
     expect(find.byType(Scaffold), findsWidgets);
@@ -116,10 +109,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('aramaAlani')), 'zzz');
     await tester.pump();
     expect(find.byType(KiyafetKarti), findsNothing);
-    expect(
-      find.text('"zzz" ile eşleşen kıyafet bulunamadı.'),
-      findsOneWidget,
-    );
+    expect(find.text('"zzz" ile eşleşen kıyafet bulunamadı.'), findsOneWidget);
   });
 
   testWidgets('Kategori filtresi yalnızca o kategoriyi gösterir', (
@@ -204,7 +194,9 @@ void main() {
       ],
     ]);
 
-    await tester.pumpWidget(MaterialApp(home: GardirobumSayfasi(repository: repo)));
+    await tester.pumpWidget(
+      MaterialApp(home: GardirobumSayfasi(repository: repo)),
+    );
 
     // 1) Istek surerken yukleniyor gorunumu.
     expect(find.text('Kıyafetler yükleniyor...'), findsOneWidget);
@@ -235,7 +227,9 @@ void main() {
       () async => throw const ApiException(ApiHataTuru.sunucu, durumKodu: 500),
     ]);
 
-    await tester.pumpWidget(MaterialApp(home: GardirobumSayfasi(repository: repo)));
+    await tester.pumpWidget(
+      MaterialApp(home: GardirobumSayfasi(repository: repo)),
+    );
     await tester.pumpAndSettle();
 
     expect(find.textContaining('kod: 500'), findsOneWidget);
@@ -251,9 +245,13 @@ void main() {
   testWidgets('Beklenmeyen hata da hata ekranında gösterilir', (
     WidgetTester tester,
   ) async {
-    final repo = _SahteRepository([() async => throw StateError('beklenmeyen')]);
+    final repo = _SahteRepository([
+      () async => throw StateError('beklenmeyen'),
+    ]);
 
-    await tester.pumpWidget(MaterialApp(home: GardirobumSayfasi(repository: repo)));
+    await tester.pumpWidget(
+      MaterialApp(home: GardirobumSayfasi(repository: repo)),
+    );
     await tester.pumpAndSettle();
 
     expect(
@@ -432,7 +430,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(oturum.kayitCagrisi, 1);
-    expect(find.text('Kayıt başarılı. Şimdi giriş yapabilirsin.'), findsOneWidget);
+    expect(
+      find.text('Kayıt başarılı. Şimdi giriş yapabilirsin.'),
+      findsOneWidget,
+    );
     expect(find.text('can@ornek.com'), findsOneWidget);
   });
 
@@ -654,6 +655,17 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.person_outline));
     await tester.pumpAndSettle();
+    // Kısa ekranlarda son düğme kaydırılana kadar oluşturulmayabilir.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('cikisYapButonu')),
+      180,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await _dokun(tester, const Key('cikisYapButonu'));
     await tester.tap(find.byKey(const Key('cikisOnay')));
     await tester.pumpAndSettle();
@@ -773,7 +785,9 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(home: KiyafetFormSayfasi(repository: _KategorisizRepository())),
+      MaterialApp(
+        home: KiyafetFormSayfasi(repository: _KategorisizRepository()),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -883,7 +897,11 @@ class _SahteYonetim extends YonetimServisi {
 
   @override
   Future<Category> kategoriEkle(String ad) async {
-    final yeni = Category(id: 10 + _kategoriler.length, name: ad, kiyafetSayisi: 0);
+    final yeni = Category(
+      id: 10 + _kategoriler.length,
+      name: ad,
+      kiyafetSayisi: 0,
+    );
     _kategoriler.add(yeni);
     return yeni;
   }
@@ -976,10 +994,7 @@ class _SahteOturum extends OturumServisi {
   }
 
   @override
-  Future<void> girisYap({
-    required String eposta,
-    required String sifre,
-  }) async {
+  Future<void> girisYap({required String eposta, required String sifre}) async {
     girisCagrisi++;
     final hata = girisHatasi;
     if (hata != null) throw hata;

@@ -32,7 +32,7 @@ public sealed class StyleAssistantService(ApplicationDbContext db, StyleExternal
                 .Select(i => pieces[i.ClothingItemId]).ToList())).ToList();
     }
 
-    public async Task<StyleSavedOutfit> SaveOutfitAsync(int userId, StyleSaveOutfitRequest request, CancellationToken ct)
+    public async Task<StyleSavedOutfit> SaveOutfitAsync(int userId, StyleSaveOutfitRequest request, CancellationToken ct, string? description = "Stil asistanından kaydedildi.")
     {
         var name = request.Name?.Trim() ?? "";
         var ids = request.ItemIds;
@@ -43,7 +43,7 @@ public sealed class StyleAssistantService(ApplicationDbContext db, StyleExternal
             .ToDictionary(p => p.Id);
         if (owned.Count != ids.Count)
             throw new StyleSelectionException("Kıyafetlerden biri silinmiş veya sana ait değil.");
-        var outfit = new Outfit { UserId = userId, Name = name, Description = "Stil asistanından kaydedildi." };
+        var outfit = new Outfit { UserId = userId, Name = name, Description = description?.Trim() };
         for (int i = 0; i < ids.Count; i++)
             outfit.Items.Add(new OutfitItem { ClothingItemId = ids[i], Position = i });
         db.Outfits.Add(outfit);

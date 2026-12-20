@@ -1,198 +1,129 @@
+@{
+    var current = ViewContext.RouteData.Values["controller"]?.ToString();
+    var authenticated = User.Identity?.IsAuthenticated == true;
+    var navigation = new (string Controller, string Label, string Caption, string Icon)[]
+    {
+        ("ClothingItems", "Gardırobum", "Kıyafetlerin ve kategorilerin", "▤"),
+        ("Outfits", "Kombinlerim", "Kaydettiğin görünümler", "◇"),
+        ("Social", "Sosyal Akış", "Topluluktaki paylaşımlar", "◎"),
+        ("StyleAssistant", "Stil Asistanı", "Kişisel stil sohbetlerin", "✦"),
+        ("TryOn", "Sanal Deneme", "Kıyafetleri üzerinde gör", "◫"),
+        ("Profile", "Profilim", "Hesap bilgilerin", "○")
+    };
+    var pageTitle = ViewData["Title"]?.ToString() ?? "Dijital Gardırop";
+    var name = User.Identity?.Name ?? "";
+}
 <!DOCTYPE html>
 <html lang="tr">
-
 <head>
     <meta charset="utf-8" />
-
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0" />
-
-    <title>@ViewData["Title"] - Dijital Gardırop</title>
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@pageTitle - Dijital Gardırop</title>
     <script type="importmap"></script>
-
-    <link rel="stylesheet"
-          href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-
-    <link rel="stylesheet"
-          href="~/css/site.css"
-          asp-append-version="true" />
-
-    <link rel="stylesheet"
-          href="~/DigitalGardrop.Web.styles.css"
-          asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/DigitalGardrop.Web.styles.css" asp-append-version="true" />
+    @await RenderSectionAsync("Styles", required: false)
+    <link rel="stylesheet" href="~/css/workspace.css" asp-append-version="true" />
 </head>
-
-<body>
-
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-light bg-white border-bottom box-shadow mb-3">
-
-            <div class="container-fluid">
-
-                <!-- UYGULAMA BASLIGI -->
-                <a class="navbar-brand fw-bold"
-                   asp-controller="Home"
-                   asp-action="Index">
-                    Dijital Gardırop
-                </a>
-
-                <!-- MOBIL MENU BUTONU -->
-                <button class="navbar-toggler"
-                        type="button"
-                        data-bs-toggle="collapse"
-                        data-bs-target="#mainNavbar"
-                        aria-controls="mainNavbar"
-                        aria-expanded="false"
-                        aria-label="Menüyü aç">
-
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-
-                <div class="collapse navbar-collapse"
-                     id="mainNavbar">
-
-                    <!-- SOL MENU -->
-                    <ul class="navbar-nav me-auto">
-
-                        <li class="nav-item">
-                            <a class="nav-link text-dark"
-                               asp-controller="Home"
-                               asp-action="Index">
-                                Ana Sayfa
+<body class="dg-app">
+    <a class="dg-skip-link" href="#mainContent">İçeriğe geç</a>
+    <header class="dg-topbar">
+        <div class="dg-topbar-inner">
+            <a class="dg-brand" asp-controller="Home" asp-action="Index" aria-label="Dijital Gardırop">
+                <span class="dg-brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span>Dijital<span class="dg-brand-second"> Gardırop</span></span>
+            </a>
+            @if (authenticated)
+            {
+                <span class="dg-topbar-path" aria-hidden="true">@pageTitle</span>
+                <div class="dg-topbar-actions">
+                    <a class="dg-quick-add" asp-controller="ClothingItems" asp-action="Create"><span aria-hidden="true">+</span> Kıyafet ekle</a>
+                    <button type="button" class="dg-menu-button" data-bs-toggle="offcanvas" data-bs-target="#dgNavigation"
+                            aria-controls="dgNavigation" aria-label="Gezinme menüsünü aç">
+                        <span class="dg-menu-icon" aria-hidden="true"><i></i><i></i></span>
+                        <span>Menü</span>
+                    </button>
+                </div>
+            }
+            else
+            {
+                <div class="dg-topbar-actions">
+                    <a class="dg-guest-login" asp-controller="Account" asp-action="Login">Giriş yap</a>
+                    <a class="dg-menu-button" asp-controller="Account" asp-action="Register">Kayıt ol</a>
+                </div>
+            }
+        </div>
+    </header>
+    @if (authenticated)
+    {
+        <aside class="offcanvas offcanvas-end dg-navigation" tabindex="-1" id="dgNavigation" aria-labelledby="dgNavigationTitle">
+            <div class="offcanvas-header dg-drawer-heading">
+                <div>
+                    <h2 id="dgNavigationTitle">Menü</h2>
+                    <p>Dijital Gardırop</p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Menüyü kapat"></button>
+            </div>
+            <div class="offcanvas-body dg-drawer-body">
+                <nav aria-label="Ana gezinme" class="dg-drawer-nav">
+                    @foreach (var entry in navigation)
+                    {
+                        var active = current == entry.Controller && !(entry.Controller == "TryOn" && ViewContext.RouteData.Values["action"]?.ToString() == "Podium");
+                        <a class="dg-nav-item @(active ? "active" : "")" asp-controller="@entry.Controller" asp-action="Index"
+                           aria-current="@(active ? "page" : null)">
+                            <span class="dg-nav-icon" aria-hidden="true">@entry.Icon</span>
+                            <span class="dg-nav-label"><strong>@entry.Label</strong><small>@entry.Caption</small></span>
+                            <span class="dg-nav-chevron" aria-hidden="true">›</span>
+                        </a>
+                        @if (entry.Controller == "TryOn")
+                        {
+                            var podiumActive = current == "TryOn" && ViewContext.RouteData.Values["action"]?.ToString() == "Podium";
+                            <a class="dg-nav-item @(podiumActive ? "active" : "")" asp-controller="TryOn" asp-action="Podium" aria-current="@(podiumActive ? "page" : null)">
+                                <span class="dg-nav-icon" aria-hidden="true">▣</span><span class="dg-nav-label"><strong>Sanal Podyumum</strong><small>Kaydedilen deneme görselleri</small></span><span class="dg-nav-chevron" aria-hidden="true">›</span>
                             </a>
-                        </li>
-
-                        <li class="nav-item">
-                            <a class="nav-link text-dark"
-                               asp-controller="ClothingItems"
-                               asp-action="Index">
-                                Gardırobum
-                            </a>
-                        </li>
-                        @if (User.Identity?.IsAuthenticated == true)
-                        {
-                            <li class="nav-item"><a class="nav-link text-dark" asp-controller="Outfits" asp-action="Index">Kombinlerim</a></li>
-                            <li class="nav-item"><a class="nav-link text-dark" asp-controller="Social" asp-action="Index">Sosyal Akış</a></li>
-                            <li class="nav-item"><a class="nav-link text-dark" asp-controller="StyleAssistant" asp-action="Index">Stil Asistanı</a></li>
-                            @if (User.IsInRole("Admin"))
-                            {
-                                <li class="nav-item"><a class="nav-link text-dark" asp-controller="SocialModeration" asp-action="Index">Moderasyon</a></li>
-                            }
                         }
-
-                    </ul>
-
-                    <!-- SAG MENU / KULLANICI ISLEMLERI -->
-                    <ul class="navbar-nav align-items-sm-center">
-
-                        @if (User.Identity?.IsAuthenticated == true)
-                        {
-                            <!-- GIRIS YAPMIS KULLANICI -->
-
-                            <li class="nav-item">
-                                <a class="nav-link text-dark"
-                                   asp-controller="Profile"
-                                   asp-action="Index">
-                                    Profilim
-                                </a>
-                            </li>
-
-                            <li class="nav-item">
-                                <span class="nav-link text-dark fw-semibold">
-                                    Merhaba, @(User.Identity?.Name)!
-                                </span>
-                            </li>
-
-                           @if (User.IsInRole("Admin"))
-                            {
-                                <li class="nav-item">
-                                    <span class="badge bg-primary me-2">
-                                        Yönetici
-                                    </span>
-                                </li>
-
-                                <li class="nav-item">
-                                    <a class="btn btn-outline-primary me-2"
-                                    asp-controller="Admin"
-                                    asp-action="Index">
-                                        Yönetici Paneli
-                                    </a>
-                                </li>
-                            }
-
-                            <li class="nav-item">
-                                <form asp-controller="Account"
-                                      asp-action="Logout"
-                                      method="post"
-                                      class="d-inline">
-
-                                    @Html.AntiForgeryToken()
-
-                                    <button type="submit"
-                                            class="btn btn-outline-danger btn-sm">
-                                        Çıkış Yap
-                                    </button>
-
-                                </form>
-                            </li>
-                        }
-                        else
-                        {
-                            <!-- GIRIS YAPMAMIS KULLANICI -->
-
-                            <li class="nav-item">
-                                <a class="nav-link text-dark"
-                                   asp-controller="Account"
-                                   asp-action="Login">
-                                    Giriş Yap
-                                </a>
-                            </li>
-
-                            <li class="nav-item">
-                                <a class="btn btn-primary btn-sm"
-                                   asp-controller="Account"
-                                   asp-action="Register">
-                                    Kayıt Ol
-                                </a>
-                            </li>
-                        }
-
-                    </ul>
-
+                    }
+                    @if (User.IsInRole("Admin"))
+                    {
+                        <h3 class="dg-drawer-section">Yönetim</h3>
+                        <a class="dg-nav-item @(current == "SocialModeration" ? "active" : "")" asp-controller="SocialModeration" asp-action="Index"
+                           aria-current="@(current == "SocialModeration" ? "page" : null)">
+                            <span class="dg-nav-icon" aria-hidden="true">≡</span><span class="dg-nav-label"><strong>Moderasyon</strong><small>Gönderi ve yorum yönetimi</small></span>
+                            <span class="dg-nav-chevron" aria-hidden="true">›</span>
+                        </a>
+                        <a class="dg-nav-item @(current == "Admin" ? "active" : "")" asp-controller="Admin" asp-action="Index"
+                           aria-current="@(current == "Admin" ? "page" : null)">
+                            <span class="dg-nav-icon" aria-hidden="true">⚙</span><span class="dg-nav-label"><strong>Yönetici paneli</strong><small>Kullanıcı yönetimi</small></span>
+                            <span class="dg-nav-chevron" aria-hidden="true">›</span>
+                        </a>
+                    }
+                </nav>
+                <div class="dg-drawer-account">
+                    <div class="dg-account-identity">
+                        <span class="dg-account-initial" aria-hidden="true">@(string.IsNullOrWhiteSpace(name) ? "?" : name[..1].ToUpperInvariant())</span>
+                        <span><strong>@name</strong><small>@(User.IsInRole("Admin") ? "Yönetici" : "Hesabım")</small></span>
+                    </div>
+                    <form asp-controller="Account" asp-action="Logout" method="post">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="dg-logout">Çıkış yap <span aria-hidden="true">↗</span></button>
+                    </form>
                 </div>
             </div>
-        </nav>
-    </header>
-
-    <!-- SAYFA ICERIGI -->
-    <div class="container">
-
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
-
-    </div>
-
-    <!-- ALT BILGI -->
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - Dijital Gardırop -
-            <a asp-controller="Home"
-               asp-action="Privacy">
-                Gizlilik
-            </a>
+        </aside>
+    }
+    <main class="dg-main container" id="mainContent" tabindex="-1">
+        @RenderBody()
+    </main>
+    <footer class="dg-footer">
+        <div class="dg-footer-inner">
+            <span>© 2026 Dijital Gardırop</span>
+            <a asp-controller="Home" asp-action="Privacy">Gizlilik</a>
         </div>
     </footer>
-
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
-
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-
-    <script src="~/js/site.js"
-            asp-append-version="true"></script>
-
+    <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
-
 </body>
 </html>
