@@ -53,3 +53,5 @@ build/
 DigitalGardrop_web/DigitalGardrop.Web/App_Data/TryOnProfiles/
 
 DigitalGardrop_web/DigitalGardrop.Web/App_Data/TryOnModels/
+
+DigitalGardrop_web/DigitalGardrop.Web/wwwroot/lib/model-viewer/
