@@ -5,20 +5,31 @@
     ViewData["Title"] = "Kıyafet Ekle";
 }
 
-<div class="container mt-5">
+@section Styles { <link rel="stylesheet" href="~/css/clothing-intake.css" asp-append-version="true" /> }
 
-    <h2>Yeni Kıyafet Ekle</h2>
+<div class="intake-shell">
 
-    <p class="text-muted">
-        Gardırobuna yeni bir kıyafet ekle.
-    </p>
+    <header class="intake-heading">
+        <div><h1>Kıyafet ekle</h1><p>Fotoğrafının türünü seç, gardırobuna katalog görünümünde ekle.</p></div>
+        <a asp-action="Index" class="intake-back">Gardırobum</a>
+    </header>
 
     <form asp-controller="ClothingItems"
           asp-action="Create"
-          method="post" enctype="multipart/form-data">
+          method="post" enctype="multipart/form-data" id="intake-form" class="intake-form">
 
         <div asp-validation-summary="ModelOnly"
              class="text-danger"></div>
+        <fieldset class="intake-methods">
+            <legend>Nasıl eklemek istersin?</legend>
+            <label class="intake-method"><input asp-for="UploadMode" type="radio" id="method-garment" value="garment" /><strong>Sadece kıyafet</strong><small>Tek ürün fotoğrafı</small></label>
+            <label class="intake-method"><input asp-for="UploadMode" type="radio" id="method-worn" value="worn" /><strong>Üzerimdeki kıyafet</strong><small>AI kişiden ürünü ayırır</small></label>
+            <label class="intake-method"><input asp-for="UploadMode" type="radio" id="method-internet" value="internet" /><strong>İnternetten</strong><small>Görsel bağlantısı veya dosya</small></label>
+            <a asp-action="CreateBatch" class="intake-method"><strong>Birden fazla kıyafet</strong><small>Tek fotoğraftan ayrı ürünler</small></a>
+        </fieldset>
+        <div class="intake-mode-note" id="intake-mode-note" role="status"></div>
+        <div class="intake-fields">
+
 
         <div class="mb-3">
             <label asp-for="Name" class="form-label"></label>
@@ -79,7 +90,19 @@
                   class="text-danger"></span>
         </div>
 
-        <div class="mb-4">
+        </div>
+        <div id="intake-target" class="mb-3" hidden>
+            <label asp-for="ExtractionTarget" class="form-label">Fotoğrafta hangi kıyafet ayrılacak?</label>
+            <input asp-for="ExtractionTarget" class="form-control" maxlength="160" placeholder="Örn. Üzerimdeki siyah deri ceket" />
+            <span asp-validation-for="ExtractionTarget" class="text-danger"></span>
+        </div>
+        <div id="intake-internet" class="mb-3" hidden>
+            <label for="intake-url" class="form-label">Doğrudan görsel adresi (HTTPS)</label>
+            <div class="input-group"><input id="intake-url" type="url" class="form-control" placeholder="https://…" /><button id="intake-import" type="button" class="btn btn-outline-secondary">Görseli getir</button></div>
+            <p class="form-text">Yalnızca tarayıcıdan erişilebilen resim bağlantıları çalışır. Olmazsa görseli indirip aşağıdan seç.</p>
+            <p id="intake-import-status" role="status"></p>
+        </div>
+        <div class="mb-4 intake-photo">
             <label asp-for="ImageFile" class="form-label fw-semibold"></label>
             <input asp-for="ImageFile" type="file" class="form-control"
                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
@@ -90,9 +113,15 @@
                  class="upload-preview d-none mt-3" />
         </div>
 
-        <button type="submit" class="btn btn-success">
-            Kıyafet Ekle
-        </button>
+        <div class="form-check mb-4">
+            <input asp-for="AiNormalizeImage" class="form-check-input" />
+            <label asp-for="AiNormalizeImage" class="form-check-label"></label>
+            <span asp-validation-for="AiNormalizeImage" class="text-danger"></span>
+            <div class="form-text">İşaretlersen fotoğraf OpenAI görsel servisine gönderilir; API kullanımı ücretli olabilir. İşaretlemezsen görsel yine yerel olarak aynı 1024×1024 katalog ölçüsüne getirilir.</div>
+        </div>
+
+        <button type="submit" class="intake-primary" id="intake-submit">Kıyafeti kaydet</button>
+        <p id="intake-wait" role="status" hidden>Fotoğraf hazırlanıyor. AI işlemi biraz sürebilir; sayfayı kapatma.</p>
 
         <a asp-action="Index" class="btn btn-secondary">
             İptal
@@ -105,4 +134,5 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script src="~/js/photo-preview.js" asp-append-version="true"></script>
+    <script src="~/js/clothing-intake.js" asp-append-version="true" defer></script>
 }

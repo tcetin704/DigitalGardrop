@@ -57,7 +57,7 @@ public sealed class StyleAssistantPage
     public bool AiConfigured { get; set; }
 }
 
-// Sohbet istemcisi seçim/filtre alanları göndermez. Önceki turlar yalnız bu oturumda tutulur.
+// Sohbet istemcisi seçim/filtre alanları göndermez. Arşivsiz istemciler son dört turu gönderebilir; web arşivinde sunucu geçmişi kullanılır.
 public sealed class StyleChatTurn
 {
     [Required]

@@ -3,7 +3,36 @@
 
 <div class="dg-chat-page" id="styleChat"
      data-ai-configured="@(Model.AiConfigured ? "true" : "false")"
-     data-chat-url="/api/styleassistant/chat">
+     data-archive-url="/api/styleassistant/conversations">
+    <aside class="offcanvas-lg offcanvas-start dg-chat-archive" tabindex="-1" id="styleArchive"
+           aria-labelledby="styleArchiveTitle">
+        <header class="dg-archive-header">
+            <div><h2 id="styleArchiveTitle">Sohbet arşivi</h2></div>
+            <button type="button" class="btn-close d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#styleArchive" aria-label="Arşivi kapat"></button>
+        </header>
+        <div class="dg-archive-body">
+            <button type="button" id="styleNewChat" class="dg-archive-new"><span aria-hidden="true">+</span> Yeni sohbet</button>
+            <label class="visually-hidden" for="styleArchiveSearch">Sohbet ara</label>
+            <input type="search" id="styleArchiveSearch" class="form-control dg-archive-search" placeholder="Sohbet ara" autocomplete="off" />
+            <div id="styleArchiveStatus" role="status" class="dg-archive-status">Sohbetler yükleniyor…</div>
+            <div id="styleArchiveList" class="dg-archive-list" aria-label="Kayıtlı sohbetler"></div>
+            <div id="styleArchiveTools" class="dg-archive-tools" hidden>
+                <button type="button" id="styleArchiveRename" class="dg-archive-action">Adını değiştir</button>
+                <button type="button" id="styleArchiveDelete" class="dg-archive-action dg-archive-danger">Sil</button>
+            </div>
+            <form id="styleArchiveEdit" class="dg-archive-edit" hidden>
+                <label for="styleArchiveTitleInput">Sohbet adı</label>
+                <input id="styleArchiveTitleInput" class="form-control" required maxlength="80" />
+                <div><button type="submit" class="btn btn-primary btn-sm">Kaydet</button>
+                <button type="button" id="styleArchiveEditCancel" class="btn btn-outline-secondary btn-sm">Vazgeç</button></div>
+            </form>
+            <div id="styleArchiveConfirm" class="dg-archive-edit" hidden>
+                <p>Bu sohbet ve mesajları silinsin mi?</p>
+                <div><button type="button" id="styleArchiveDeleteConfirm" class="btn btn-danger btn-sm">Sil</button>
+                <button type="button" id="styleArchiveDeleteCancel" class="btn btn-outline-secondary btn-sm">Vazgeç</button></div>
+            </div>
+        </div>
+    </aside>
     <div class="dg-chat-panel">
         <header class="dg-chat-header">
             <div class="dg-chat-identity">
@@ -21,7 +50,7 @@
                         aria-controls="styleAiConsent" disabled="@(!Model.AiConfigured)">
                     AI'yi aç
                 </button>
-                <button type="button" id="styleNewChat" class="dg-chat-action" title="Konuşmayı temizle">Yeni sohbet</button>
+                <button type="button" class="dg-chat-action d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#styleArchive" aria-controls="styleArchive">Arşiv</button>
             </div>
         </header>
 
@@ -37,8 +66,13 @@
             <div class="dg-chat-row dg-chat-assistant" id="styleWelcome">
                 <span class="dg-chat-message-avatar" aria-hidden="true">✦</span>
                 <div class="dg-chat-bubble">
-                    <p>Selam! Bugün ne giyeceğini birlikte seçelim.</p>
-                    <p>Gardırobundaki kıyafetleri listeleyebilir, hava durumuna bakabilir, yeni kombin hazırlayabilir veya kayıtlı kombinlerinden seçim yapabilirim.</p>
+                    <h2 class="dg-chat-welcome-heading">Bugün ne giyelim?</h2>
+                    <p>Gardırobundan bir kombin seçelim, kıyafetlerini inceleyelim veya hava durumuna göre hazırlan.</p>
+                    <div class="dg-chat-prompts">
+                        <button type="button" data-style-prompt="Gardırobumdaki tüm kıyafetleri göster.">Gardırobumu göster <span aria-hidden="true">↗</span></button>
+                        <button type="button" data-style-prompt="Günlük bir kombin öner.">Kombin öner <span aria-hidden="true">↗</span></button>
+                        <button type="button" data-style-prompt="Kayıtlı kombinlerimi göster.">Kombinlerime bak <span aria-hidden="true">↗</span></button>
+                    </div>
                 </div>
             </div>
             @if (Model.Result is not null)
@@ -77,11 +111,11 @@
             <div class="dg-chat-footnote">
                 <span>
                     @(Model.AiConfigured ? "AI açılana kadar mesajlar yerel olarak işlenir." : "AI anahtarı tanımlı değil; yerel asistan yanıt verir.")
-                    Hava için şehir yazarsan şehir bilgisi Open-Meteo'ya iletilir.
+                    Mesajlar arşivine kaydedilir. Hava için şehir bilgisi Open-Meteo’ya iletilir.
                 </span>
                 <span>Enter ile gönder</span>
             </div>
-            <noscript><p class="text-muted small">JavaScript kapalı. Tek mesajlık yerel öneriyi kullanabilirsin.</p></noscript>
+            <noscript><p class="text-muted small">JavaScript kapalı. Tek mesajlık yerel öneri çalışır, ancak sohbet arşive kaydedilmez.</p></noscript>
         </form>
     </div>
 </div>

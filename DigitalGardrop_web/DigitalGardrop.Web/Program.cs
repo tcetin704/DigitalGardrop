@@ -13,6 +13,27 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddScoped<DigitalGardrop.Web.Services.SocialService>();
 builder.Services.AddControllersWithViews();
 
+// 8. HAFTA: Tek süreçte sınırlı iş kuyruğu ve özel görsel çıktısı.
+builder.Services.AddHttpClient("TryOn", c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(240);
+    c.MaxResponseContentBufferSize = 12 * 1024 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddScoped<ITryOnProvider, TryOnProvider>();
+builder.Services.AddSingleton<TryOnProfileStore>();
+builder.Services.AddSingleton<TryOn3DService>();
+builder.Services.AddHttpClient("TryOn3D", c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(45);
+    c.MaxResponseContentBufferSize = 512 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Logging.AddFilter("System.Net.Http.HttpClient.TryOn3DAssets", LogLevel.Warning);
+builder.Services.AddHttpClient("TryOn3DAssets", c => c.Timeout = TimeSpan.FromSeconds(30))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddSingleton<ClothingPhotoAiProcessor>();
+builder.Services.AddSingleton<TryOnQueue>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<TryOnQueue>());
+
 // 7. HAFTA: Stil asistanı ve bağımsız zaman aşımı olan harici servisler.
 builder.Services.AddScoped<StyleAssistantService>();
 builder.Services.AddScoped<StyleChatService>();
@@ -44,6 +65,9 @@ builder.Services.AddHttpClient("StyleWeather", client =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("tryon", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 6, Window = TimeSpan.FromMinutes(5), QueueLimit = 0 }));
     options.AddPolicy("style-assistant", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous",
@@ -54,7 +78,9 @@ builder.Services.AddRateLimiter(options =>
             }));
     options.OnRejected = async (context, ct) =>
     {
-        await context.HttpContext.Response.WriteAsync("Çok fazla öneri istendi. Bir dakika sonra tekrar dene.", ct);
+        await context.HttpContext.Response.WriteAsync(context.HttpContext.Request.Path.StartsWithSegments("/api/tryon")
+            ? "Deneme sınırına ulaştın. Beş dakika sonra tekrar dene."
+            : "Çok fazla öneri istendi. Bir dakika sonra tekrar dene.", ct);
     };
 });
 
@@ -201,6 +227,8 @@ if (useSqlite && app.Environment.IsDevelopment())
     SqliteIdentityUpgrade.Apply(db);
     DigitalGardrop.Web.Services.SqliteOutfitUpgrade.Apply(db);
     DigitalGardrop.Web.Services.SqliteSocialUpgrade.Apply(db);
+    SqliteTryOnUpgrade.Apply(db);
+    SqliteStyleConversationUpgrade.Apply(db);
 
     // IDENTITY ROLLERINI OLUSTUR
     var roleManager = scope.ServiceProvider

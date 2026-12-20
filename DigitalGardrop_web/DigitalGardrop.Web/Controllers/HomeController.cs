@@ -6,23 +6,12 @@ namespace DigitalGardrop.Web.Controllers;
 
 public class HomeController : Controller
 {
-    public IActionResult Index()
-{
-    ViewBag.ProjeAdi = "Dijital Gardırop";
+    public IActionResult Index() =>
+        User.Identity?.IsAuthenticated == true
+            ? RedirectToAction("Index", "ClothingItems")
+            : RedirectToAction("Login", "Account");
 
-    ViewBag.Aciklama = "Kıyafetlerini dijital ortamda yönet, kombinler oluştur ve tarzını paylaş.";
-
-    ViewBag.Kategoriler = new List<string>
-    {
-        "Üst Giyim",
-        "Alt Giyim",
-        "Ayakkabı",
-        "Dış Giyim",
-        "Aksesuar"
-    };
-
-    return View();
-}
+    public IActionResult Privacy() => View();
 
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public IActionResult Error()

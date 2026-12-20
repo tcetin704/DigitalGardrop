@@ -1,0 +1,11 @@
+@{ ViewData["Title"] = "Sanal Podyumum"; }
+@section Styles { <link rel="stylesheet" href="~/css/tryon.css" asp-append-version="true" /> }
+<section id="podium" class="fit-panel fit-podium">
+    <header class="fit-heading"><div><h1>Sanal Podyumum</h1><p>Oluşturduğun denemeleri incele, istediğin sonucu 3D modele dönüştür.</p></div><div><button id="podium-refresh" class="fit-link" type="button">Yenile</button><a class="fit-link" asp-controller="TryOn" asp-action="Index">Yeni deneme</a></div></header>
+    <form id="podium-token" hidden>@Html.AntiForgeryToken()</form>
+    <div id="podium-results" aria-live="polite">Denemeler yükleniyor…</div>
+</section>
+@section Scripts {
+    <script type="module" src="~/lib/model-viewer/model-viewer.min.js" asp-append-version="true"></script>
+    <script src="~/js/tryon-podium.js" asp-append-version="true" defer></script>
+}

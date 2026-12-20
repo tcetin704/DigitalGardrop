@@ -1,0 +1,51 @@
+@model DigitalGardrop.Web.Models.ClothingBatchForm
+@{ ViewData["Title"] = "Çoklu kıyafet ekle"; }
+@section Styles { <link rel="stylesheet" href="~/css/clothing-intake.css" asp-append-version="true" /> }
+<section class="intake-shell">
+    <header class="intake-heading">
+        <div><h1>Bir fotoğraf, birden çok kıyafet</h1><p>Fotoğrafta görünen 2–4 ürünü tarif et. AI ayrı katalog görselleri oluşturur.</p></div>
+        <a asp-action="Create" class="intake-back">Tekli ekleme</a>
+    </header>
+    <form asp-action="CreateBatch" method="post" enctype="multipart/form-data" id="batch-form" class="intake-form">
+        <div asp-validation-summary="All" class="text-danger"></div>
+        <div class="intake-photo mb-4">
+            <label asp-for="Photo" class="form-label">Ortak fotoğraf</label>
+            <input asp-for="Photo" type="file" required accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" class="form-control" data-photo-preview="batchPreview" />
+            <div class="form-text">JPG, PNG, WebP · en fazla 5 MB. Ürünlerin görünür olduğu bir fotoğraf kullan.</div>
+            <img id="batchPreview" class="upload-preview d-none mt-3" alt="Seçilen fotoğraf" />
+        </div>
+        <div id="batch-items" class="intake-batch">
+            @for (int i = 0; i < Math.Clamp(Model.Items.Count, 2, 4); i++)
+            {
+                var entry = i < Model.Items.Count ? Model.Items[i] : new DigitalGardrop.Web.Models.ClothingBatchEntry();
+                <fieldset class="batch-entry">
+                    <legend>Parça @(i + 1)</legend>
+                    <label>Ürün adı<input name="Items[@i].Name" value="@entry.Name" class="form-control" required minlength="3" maxlength="80" /></label>
+                    <label>Fotoğraftaki konumu ve tarifi<input name="Items[@i].Target" value="@entry.Target" class="form-control" required minlength="3" maxlength="160" placeholder="Örn. Sol üstteki yeşil kazak" /></label>
+                    <label>Kategori<select name="Items[@i].CategoryId" class="form-select" required>
+                        <option value="">Seç</option>
+                        @foreach (var category in Model.Categories) { <option value="@category.Value" selected="@(category.Value == entry.CategoryId?.ToString() ? "selected" : null)">@category.Text</option> }
+                    </select></label>
+                    <label>Renk<input name="Items[@i].Color" value="@entry.Color" class="form-control" required maxlength="30" /></label>
+                    <label>Mevsim<select name="Items[@i].Season" class="form-select" required>
+                        <option value="">Seç</option>
+                        @foreach (var season in new[] { "İlkbahar", "Yaz", "Sonbahar", "Kış", "Dört Mevsim" }) { <option selected="@(entry.Season == season ? "selected" : null)">@season</option> }
+                    </select></label>
+                    <label>Stil<select name="Items[@i].Style" class="form-select" required>
+                        <option value="">Seç</option>
+                        @foreach (var style in new[] { "Günlük", "Spor", "Klasik", "Resmi" }) { <option selected="@(entry.Style == style ? "selected" : null)">@style</option> }
+                    </select></label>
+                    <button type="button" class="batch-remove btn btn-sm btn-outline-danger">Parçayı kaldır</button>
+                </fieldset>
+            }
+        </div>
+        <button id="batch-add" type="button" class="btn btn-outline-secondary mt-3">+ Parça ekle</button>
+        <label class="intake-consent mt-4"><input asp-for="Consent" required /> Fotoğrafın seçilen her ürün için OpenAI'a gönderilmesini onaylıyorum. Her ürün ayrı API çağrısı ve ücret oluşturabilir.</label>
+        <button class="intake-primary" type="submit" id="batch-submit">Parçaları ayır ve kaydet</button>
+        <p id="batch-wait" role="status" hidden>Her parça ayrı işleniyor. Bu işlem birkaç dakika sürebilir. Sayfayı kapatma.</p>
+    </form>
+</section>
+@section Scripts {
+    <script src="~/js/photo-preview.js" asp-append-version="true"></script>
+    <script src="~/js/clothing-intake.js" asp-append-version="true" defer></script>
+}

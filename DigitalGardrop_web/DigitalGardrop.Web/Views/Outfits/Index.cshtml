@@ -2,7 +2,7 @@
 @{ ViewData["Title"] = "Kombinlerim"; }
 <div class="outfit-page">
     <header class="outfit-hero mb-4">
-        <div><h1>Kombinlerim</h1><p>Gardırobundaki parçalarla kendi tarzını oluştur. Toplam @Model.Count kombin.</p></div>
+        <div><h1>Kombinlerim</h1><p>Toplam @Model.Count kombin.</p></div>
         <a asp-action="Create" class="btn btn-light">+ Yeni kombin</a>
     </header>
     @if (TempData["SuccessMessage"] is string message)
@@ -23,7 +23,7 @@
             <div class="col">
                 <article class="card h-100">
                     <div class="outfit-preview p-3">
-                        @foreach (var piece in outfit.Items.OrderBy(x => x.Position).ThenBy(x => x.ClothingItemId).Take(4))
+                        @foreach (var piece in outfit.Items.OrderBy(x => x.Position).ThenBy(x => x.ClothingItemId))
                         {
                             if (!string.IsNullOrWhiteSpace(piece.ClothingItem.ImageUrl))
                             {

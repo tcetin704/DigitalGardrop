@@ -21,6 +21,7 @@ class GardirobumSayfasi extends StatefulWidget {
     this.repository,
     this.oturum,
     this.onCikis,
+    this.aktif = true,
   });
 
   /// Ana sayfadan Navigator.pushNamed ile açılırken kullanılan rota adı.
@@ -36,12 +37,14 @@ class GardirobumSayfasi extends StatefulWidget {
   /// 6. HAFTA: Verilirse çıkış düğmesi uygulamanın genel çıkış akışını
   /// (giriş ekranına dönüş) çalıştırır.
   final VoidCallback? onCikis;
+  final bool aktif;
 
   @override
   State<GardirobumSayfasi> createState() => _GardirobumSayfasiState();
 }
 
-class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
+class _GardirobumSayfasiState extends State<GardirobumSayfasi>
+    with WidgetsBindingObserver {
   final TextEditingController _aramaController = TextEditingController();
 
   late KiyafetRepository _repository;
@@ -58,13 +61,34 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _repositoryBizim = widget.repository == null;
     _repository = widget.repository ?? ApiKiyafetRepository();
     _kiyafetleriYukle();
   }
 
   @override
+  void didUpdateWidget(GardirobumSayfasi oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.aktif &&
+        !oldWidget.aktif &&
+        _repository is ApiKiyafetRepository) {
+      _kiyafetleriYukle(sessiz: true);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        widget.aktif &&
+        _repository is ApiKiyafetRepository) {
+      _kiyafetleriYukle(sessiz: true);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _aramaController.dispose();
     // Kaynagi bu ekran olusturduysa baglantiyi da bu ekran kapatir.
     if (_repositoryBizim) {
@@ -114,10 +138,7 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
     } catch (hata) {
       if (!mounted) return;
       setState(() {
-        _hata = ApiException(
-          ApiHataTuru.bilinmeyen,
-          ayrinti: hata.toString(),
-        );
+        _hata = ApiException(ApiHataTuru.bilinmeyen, ayrinti: hata.toString());
         _durum = _YuklemeDurumu.hata;
       });
     }
@@ -219,9 +240,7 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
               key: const Key('cikisButonu'),
               tooltip: 'Çıkış yap',
               icon: const Icon(Icons.logout),
-              onPressed: _durum == _YuklemeDurumu.yukleniyor
-                  ? null
-                  : _cikisYap,
+              onPressed: _durum == _YuklemeDurumu.yukleniyor ? null : _cikisYap,
             ),
           IconButton(
             key: const Key('yenileButonu'),
@@ -254,8 +273,7 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
         return _HataGorunumu(
           hata: _hata!,
           tekrarDene: _kiyafetleriYukle,
-          girisYap:
-              _hata!.girisGerekli && widget.oturum != null
+          girisYap: _hata!.girisGerekli && widget.oturum != null
               ? _girisSayfasinaGit
               : null,
           ornekVeriyleDevamEt: _repository is OrnekVeriRepository
@@ -343,9 +361,8 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi> {
               Text(
                 _kaynakAdi,
                 key: const Key('veriKaynagi'),
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(fontStyle: FontStyle.italic),
               ),
             ],
           ),
@@ -464,9 +481,8 @@ class _HataGorunumu extends StatelessWidget {
               Text(
                 hata.ayrinti!,
                 textAlign: TextAlign.center,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: renkler.outline),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: renkler.outline),
               ),
             ],
             const SizedBox(height: 20),

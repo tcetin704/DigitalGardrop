@@ -37,6 +37,14 @@ namespace DigitalGardrop.Web.Models
         [ValidateNever]
         public IFormFile? ImageFile { get; set; }
 
+        public string UploadMode { get; set; } = "garment";
+
+        [StringLength(160)]
+        public string? ExtractionTarget { get; set; }
+
+        [Display(Name = "AI ile katalog görseli oluştur")]
+        public bool AiNormalizeImage { get; set; }
+
         [ValidateNever]
         public string? ExistingImageUrl { get; set; }
 

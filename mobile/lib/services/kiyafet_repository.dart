@@ -4,6 +4,7 @@ import '../models/category.dart';
 import '../models/clothing_item.dart';
 import '../models/kiyafet_form_verisi.dart';
 import 'api_client.dart';
+import 'studyo_servisi.dart';
 import 'api_exception.dart';
 
 /// 4. HAFTA: Ekranların veri kaynağı.
@@ -58,6 +59,7 @@ class ApiKiyafetRepository extends KiyafetRepository {
   static const String _yol = '/api/clothingitems';
 
   final ApiClient _api;
+  late final StudyoServisi studyo = StudyoServisi(_api);
 
   @override
   String get kaynakAdi => 'Web API';
@@ -159,9 +161,8 @@ class ApiKiyafetRepository extends KiyafetRepository {
       kiyafet.copyWith(imageUrl: _api.gorselAdresiniCoz(kiyafet.imageUrl));
 
   // Duzenlemede gorsel adresi sunucunun sakladigi goreli bicime geri cevrilir.
-  Map<String, dynamic> _sunucuyaUygun(KiyafetFormVerisi veri) => veri
-      .copyWith(imageUrl: _api.goreliGorselAdresi(veri.imageUrl))
-      .toJson();
+  Map<String, dynamic> _sunucuyaUygun(KiyafetFormVerisi veri) =>
+      veri.copyWith(imageUrl: _api.goreliGorselAdresi(veri.imageUrl)).toJson();
 
   ClothingItem _tekKiyafetCoz(Object? json) {
     if (json is! Map<String, dynamic>) {
@@ -203,7 +204,8 @@ class OrnekVeriRepository extends KiyafetRepository {
 
   @override
   Future<ClothingItem> kiyafetEkle(KiyafetFormVerisi veri) async {
-    final yeniId = _kiyafetler.fold<int>(0, (enBuyuk, k) {
+    final yeniId =
+        _kiyafetler.fold<int>(0, (enBuyuk, k) {
           return k.id > enBuyuk ? k.id : enBuyuk;
         }) +
         1;

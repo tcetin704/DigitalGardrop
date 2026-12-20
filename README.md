@@ -208,3 +208,33 @@ dotnet run -- --Database:Provider Sqlite
 - “Kombinlerimi göster” / “Kayıtlı kombinlerimden toplantıya uygun olanı seç”: yalnız kişisel kayıtlı kombinler; seçim mevcut etiketlere, mevsim/hava, renk, stil ve eksik kategori puanına göre yapılır.
 - AI'nin kıyafet seçimi en yeni 120 kayıtla sınırlıdır; kullanıcı katalog listelemesi ve yerel seçim bu sınıra tabi değildir. Arama ve hava hizmetleri hata durumunda açık uyarı verir.
 - Test: `bash tools/hafta7-test/run.sh` (izole SQLite, sahte dış servis yanıtları).
+
+## 8. hafta – Sanal deneme ve Flutter veri senkronizasyonu
+
+- Web'de **Sanal Deneme**, mobilde Ana Sayfa → Sanal deneme. Fotoğraflı bir kıyafet veya 2–10 parçalı bir kombin ve kullanıcının kendi giyinik fotoğrafı seçilir. Açık onay sonrası arka planda çalışır. Geçmişte bekleyen, başarılı ve başarısız denemeler görülür.
+- Sanal deneme 2–10 parçalık kombinleri kabul eder (tek parça seçimi de devam eder). Seçilemeyen kartlarda gerçek parça sayısı ve fotoğrafı eksik/okunamayan parçaların isimleri gösterilir. Görsellerin sahipliği, formatı ve boyutu korunur; büyük kombinler daha fazla girdi maliyeti yaratabilir.
+- `TryOnResults` tablosu kullanıcı, kıyafet/kombin, durum, zaman ve özel JPEG sonucunu saklar. Tek kullanımlık fotoğraf DB'ye yazılmaz; ayrıca kaydedilen profil fotoğrafları şifrelenmiş dosya olarak saklanır. Denemeler ve görseller yalnız sahibine açıktır. Denemeyi silmek uygulamadaki sonucu kaldırır; başlamış sağlayıcı isteğinin ücreti geri alınmaz. Yerel yedeklerde eski sonuç bulunabilir.
+- Mac'te SQLite açılışta mevcut dosyayı yedekler ve yeni tabloyu ekler. Windows SQL Server'da `dotnet ef database update -- --Database:Provider SqlServer` ile sürüm geçişi yapılır.
+- Yapay zekâ görüntü düzenleme için OpenAI Images API (`gpt-image-2`, düşük kalite, 1024×1536) seçildi. Halihazırda sunucudaki `StyleAi:ApiKey` kullanılabilir. Ayrı anahtar gerekirse `TryOn:ApiKey`, model değiştirmek gerekirse `TryOn:Model` user-secrets üzerinden tanımlanır. `TryOn:Enabled=false` ile dış çağrı kapatılır. Anahtar mobil istemciye veya Git'e yazılmaz. Model erişimi ve ücretli API bakiyesi gerekir. Tahmini sonuç gerçek beden, ölçü veya kumaş uygunluğu garantisi vermez. Girdi boyutu ve iş sayısı sınırlıdır. Yerel işlem kuyruğu tek sunucu içindir; yeniden başlatmada yarım kalan denemeler hata olarak işaretlenir.
+- OpenAI modeli ve maliyet bilgileri: https://developers.openai.com/api/docs/models/gpt-image-2 ve https://developers.openai.com/api/docs/pricing . Görüntü düzenleme maliyeti girdi ve çıktıya bağlıdır; ayrı bir yerel sanal deneme modeli eğitilmedi.
+- Mobilde giriş yapılan sunucuya ait kombinler listelenir, yeni kombin aynı veritabanına kaydedilir. Gardırop sekmesine dönüşte ve uygulama ön plana geldiğinde yenilenir. Stil asistanı sohbeti de mevcut backend üzerinden çalışır.
+- Web ve iOS Simulator'da aynı sunucu ve hesap kullanılmalıdır: `http://localhost:5038`. Android emülatöründe `http://10.0.2.2:5038`. Farklı bilgisayarlardaki SQLite/SQL Server dosyaları kendiliğinden birleşmez. Gerçek cihaz veya ekipçe ortak sunucu için erişilebilir ve HTTPS ile korunan aynı API adresi gerekir.
+- `bash tools/hafta8-test/run.sh` izole SQLite ile yetkilendirme, ortak kombin API'si ve sağlayıcı kapalı hata akışını kontrol eder. Gerçek ücretli model çağrısı yapılmaz. `cd mobile && flutter pub get && flutter test` mobil testleri çalıştırır.
+
+### Arayüz yenilemesi ve kalıcı stil sohbeti arşivi (8. hafta sonrası)
+
+- Uygulamanın kök adresi giriş yapan kullanıcıyı gardırobuna, giriş yapmayanı giriş ekranına yönlendirir. Eski boş kategori sayfası kaldırıldı.
+- Tüm gelişmiş gezinme bağlantıları sağdan açılan, klavyeyle (Escape) kapatılabilir Bootstrap menüdedir. Dar ekran kart/filtre, form, sohbet ve sanal deneme görünümü düzenlendi.
+- Web stil asistanı konuşmaları **StyleConversations** tablosunda, kullanıcıya özel, sunucu tarafından üretilen yapılandırılmış yanıtlarla saklar. Adı ilk mesajdan oluşturulur; arşivden açma, arama, yeniden adlandırma ve silme desteklenir. Bir konuşma 80 mesaj-yanıt çiftine (ayrıca 1,5 milyon JSON karakterine), arşiv 100 konuşmaya kadar saklanır. Önceki 4 mesaj-yanıt çifti stil asistanı bağlamında kullanılır. Bu yükseltme öncesi saklanmamış mesajlar geri getirilemez.
+- Harici AI onayı yeniden açılan/yeni konuşmada varsayılan kapalıdır. Sohbetler veritabanında tutulur; farklı makinelerde ancak aynı sunucu/veritabanını kullanıyorlarsa aynı arşiv görünür. Yerel yedekler önceki kayıtları içerebilir.
+- Mac SQLite: ilk çalıştırmada eksik tablo oluşturulur; mevcut veritabanı otomatik yedeklenir. Windows SQL Server: yeni migration için `dotnet ef database update -- --Database:Provider SqlServer`. Var olan veritabanı veya API anahtarları kurulum dosyasına eklenmez.
+- Test: proje kökünden `bash tools/arayuz-test/run.sh` (izole geçici SQLite, gerçek OpenAI kapalı). Web arşiv API'si mevcut mobil sohbet API'sini bozmaz; Flutter arşiv arayüzü ayrı bir sonraki geliştirmedir.
+
+### Sanal deneme profili ve podyum
+
+- Web sanal deneme ekranı, kullanıcıya ait ön/yan/arka görünüş fotoğraflarıyla boy/göğüs/bel/kalça ölçülerini bir defa kaydetmeye izin verir. Dosya `App_Data/TryOnProfiles` altında ASP.NET Core Data Protection ile şifreli saklanır; `wwwroot` dışındadır ve başka kullanıcıya açılamaz. Profil silme API'si vardır.
+- Her denemede kayıtlı profil seçilebilir; o istekte üç fotoğraf ve ölçüler görsel sağlayıcısına yeniden gönderilir. Açık deneme onayı gerekir. API anahtarı yoksa profil sağlayıcıya gönderilmez ve görsel üretilemez. Üretici stüdyo arka planı ister.
+- **Sanal Podyumum**, sadece kullanıcının sahip olduğu başarılı/başarısız denemeleri ve özel sonuç görsellerini listeler; görseli silme işlemi de aynı sahiplik kontrolünü kullanır.
+- Kıyafet fotoğrafları 1024×1024 nötr katalog tuvaline dönüştürülür. Yükleme formundaki isteğe bağlı AI temizliği, açık kullanıcı seçimiyle OpenAI Images API'ye gönderilebilir ve ek ücret doğurabilir.
+- Sanal deneme sonucu şu an 2D görseldir. Gerçek 3D ağ/mesh gösterimi ve tek fotoğraftaki birden fazla kıyafeti otomatik ayrı kayda dönüştürme bu pakette yoktur; ayrıca 3D modelleme/segmentasyon servisi gerekir. İnternet adresinden kıyafet içe aktarma da henüz eklenmedi.
+- Üretim sunucusuna geçerken `App_Data/TryOnProfiles` ve ASP.NET Core Data Protection anahtarları kalıcı ve yedekli depolanmalıdır; anahtar kaybı şifreli profilleri okunamaz hale getirir.

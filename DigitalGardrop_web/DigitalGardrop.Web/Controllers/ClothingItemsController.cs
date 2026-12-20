@@ -17,12 +17,14 @@ namespace DigitalGardrop.Web.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly IWebHostEnvironment _environment;
+        private readonly ClothingPhotoAiProcessor _clothingPhotoAi;
 
         public ClothingItemsController(ApplicationDbContext context,
-            IWebHostEnvironment environment)
+            IWebHostEnvironment environment, ClothingPhotoAiProcessor clothingPhotoAi)
         {
             _context = context;
             _environment = environment;
+            _clothingPhotoAi = clothingPhotoAi;
         }
 
         // Giris yapan kullanicinin Id bilgisini al.
@@ -178,6 +180,8 @@ namespace DigitalGardrop.Web.Controllers
         // POST: /ClothingItems/Create
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("tryon")]
+        [RequestSizeLimit(6 * 1024 * 1024)]
         public async Task<IActionResult> Create(
             ClothingItemFormViewModel model)
         {
@@ -186,6 +190,17 @@ namespace DigitalGardrop.Web.Controllers
             if (!userId.HasValue)
                 return Forbid();
 
+            if (model.UploadMode is not ("garment" or "worn" or "internet"))
+                ModelState.AddModelError("", "Geçerli bir ekleme yöntemi seç.");
+            if ((model.UploadMode is "worn" or "internet") && model.ImageFile is null)
+                ModelState.AddModelError(nameof(model.ImageFile), "Bir fotoğraf seç.");
+            if (model.UploadMode == "worn")
+            {
+                if (string.IsNullOrWhiteSpace(model.ExtractionTarget))
+                    ModelState.AddModelError(nameof(model.ExtractionTarget), "Fotoğraftan ayrılacak kıyafeti tarif et.");
+                if (!model.AiNormalizeImage)
+                    ModelState.AddModelError(nameof(model.AiNormalizeImage), "Üzerindeki kıyafeti ayırmak için AI onayı gerekli.");
+            }
             if (!ModelState.IsValid)
             {
                 await FillCategoriesAsync(model);
@@ -215,7 +230,9 @@ namespace DigitalGardrop.Web.Controllers
             {
                 var uploaded = await LocalImageStorage.SaveAsync(
                     model.ImageFile, _environment, "clothing", userId.Value,
-                    HttpContext.RequestAborted);
+                    HttpContext.RequestAborted,
+                    model.AiNormalizeImage ? (image, ct) => _clothingPhotoAi.ProcessAsync(image,
+                        model.UploadMode == "worn" ? model.ExtractionTarget : model.Name, ct) : null);
                 if (!uploaded.IsSuccess)
                 {
                     ModelState.AddModelError(nameof(model.ImageFile), uploaded.Error!);
@@ -255,6 +272,86 @@ namespace DigitalGardrop.Web.Controllers
                 $"{item.Name} gardırobuna başarıyla eklendi.";
 
             return RedirectToAction(nameof(Index));
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> CreateBatch()
+        {
+            if (!GetCurrentUserId().HasValue) return Forbid();
+            var model = new ClothingBatchForm();
+            await FillBatchCategories(model);
+            return View(model);
+        }
+
+        private async Task FillBatchCategories(ClothingBatchForm model)
+        {
+            model.Categories = new SelectList(await _context.Categories.AsNoTracking()
+                .OrderBy(c => c.Name).ToListAsync(), "Id", "Name");
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("tryon")]
+        [RequestSizeLimit(6 * 1024 * 1024)]
+        public async Task<IActionResult> CreateBatch(ClothingBatchForm model, CancellationToken ct)
+        {
+            var owner = GetCurrentUserId();
+            if (!owner.HasValue) return Forbid();
+            if (model.Items.Count is < 2 or > 4)
+                ModelState.AddModelError("", "Bir fotoğraftan 2–4 kıyafet seç.");
+            if (model.Photo is null || model.Photo.Length is <= 0 or > LocalImageStorage.MaxFileSizeBytes)
+                ModelState.AddModelError(nameof(model.Photo), "En fazla 5 MB boyutunda bir fotoğraf seç.");
+            if (!model.Consent)
+                ModelState.AddModelError(nameof(model.Consent), "AI görsel işleme onayı gerekli.");
+            if (!_clothingPhotoAi.Configured)
+                ModelState.AddModelError("", "AI servisi henüz yapılandırılmamış.");
+
+            var categories = await _context.Categories.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
+            if (model.Items.Any(x => !x.CategoryId.HasValue || !categories.ContainsKey(x.CategoryId.Value)))
+                ModelState.AddModelError("", "Her kıyafet için geçerli bir kategori seç.");
+            if (model.Items.Select(x => x.Target?.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != model.Items.Count)
+                ModelState.AddModelError("", "Her kıyafeti ayırt edici ve farklı bir tarifle belirt.");
+            if (!ModelState.IsValid)
+            {
+                await FillBatchCategories(model);
+                return View(model);
+            }
+
+            var created = new List<ClothingItem>();
+            var saved = new List<string>();
+            bool committed = false;
+            try
+            {
+                foreach (var entry in model.Items)
+                {
+                    var result = await LocalImageStorage.SaveAsync(model.Photo!, _environment, "clothing", owner.Value, ct,
+                        (image, cancel) => _clothingPhotoAi.ProcessAsync(image, entry.Target, cancel));
+                    if (!result.IsSuccess)
+                    {
+                        ModelState.AddModelError("", $"{entry.Name}: {result.Error}");
+                        await FillBatchCategories(model);
+                        return View(model);
+                    }
+                    saved.Add(result.Url!);
+                    var category = categories[entry.CategoryId!.Value];
+                    created.Add(new ClothingItem
+                    {
+                        UserId = owner.Value, Name = entry.Name.Trim(), CategoryId = category.Id,
+                        Category = category.Name, Color = entry.Color.Trim(), Season = entry.Season,
+                        Style = entry.Style, ImageUrl = result.Url
+                    });
+                }
+                _context.ClothingItems.AddRange(created);
+                await _context.SaveChangesAsync(ct);
+                committed = true;
+                TempData["SuccessMessage"] = $"{created.Count} ayrı kıyafet gardırobuna eklendi.";
+                return RedirectToAction(nameof(Index));
+            }
+            finally
+            {
+                if (!committed)
+                    foreach (var url in saved)
+                        LocalImageStorage.DeleteIfOwned(url, _environment, "clothing", owner.Value);
+            }
         }
 
         // GET: /ClothingItems/Details/5
