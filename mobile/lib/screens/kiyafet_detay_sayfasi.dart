@@ -105,8 +105,10 @@ class _KiyafetDetaySayfasiState extends State<KiyafetDetaySayfasi> {
       _mesajGoster(sonuc.mesaj);
     } on ApiException catch (hata) {
       if (!mounted) return;
-      _mesajGoster('Güncellendi, ancak yeniden yüklenemedi: '
-          '${hata.kullaniciMesaji}');
+      _mesajGoster(
+        'Güncellendi, ancak yeniden yüklenemedi: '
+        '${hata.kullaniciMesaji}',
+      );
     } finally {
       if (mounted) setState(() => _islemde = false);
     }
@@ -187,22 +189,27 @@ class _KiyafetDetaySayfasiState extends State<KiyafetDetaySayfasi> {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            _GorselAlani(imageUrl: _kiyafet.imageUrl, kategori: _kiyafet.category),
+            _GorselAlani(
+              imageUrl: _kiyafet.imageUrl,
+              kategori: _kiyafet.category,
+            ),
             const SizedBox(height: 16),
 
             // Uzun adlar alt satira gecer, tasma olmaz.
             Text(
               _kiyafet.name,
-              style: Theme.of(
-                context,
-              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
 
             Row(
               children: [
                 Expanded(
-                  child: _BilgiKutusu(baslik: 'Kategori', deger: _kiyafet.category),
+                  child: _BilgiKutusu(
+                    baslik: 'Kategori',
+                    deger: _kiyafet.category,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -306,6 +313,12 @@ class _GorselAlani extends StatelessWidget {
         adres,
         height: 180,
         fit: BoxFit.cover,
+        loadingBuilder: (context, child, durum) => durum == null
+            ? child
+            : const SizedBox(
+                height: 180,
+                child: Center(child: CircularProgressIndicator()),
+              ),
         errorBuilder: (context, error, stackTrace) => yedekGorunum,
       ),
     );

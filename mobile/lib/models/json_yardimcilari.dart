@@ -18,7 +18,7 @@ int? istegeBagliInt(Map<String, dynamic> json, String alan) {
   if (deger is int) {
     return deger;
   }
-  if (deger is num) {
+  if (deger is num && deger.isFinite && deger == deger.toInt()) {
     return deger.toInt();
   }
   if (deger is String) {
@@ -43,4 +43,22 @@ String? istegeBagliString(Map<String, dynamic> json, String alan) {
     return deger.trim();
   }
   return null;
+}
+
+typedef JsonNesnesi = Map<String, dynamic>;
+
+JsonNesnesi nesneOku(Object? deger) {
+  if (deger is JsonNesnesi) return deger;
+  throw const FormatException('JSON nesnesi bekleniyordu.');
+}
+
+List<T> listeOku<T>(Object? deger, T Function(JsonNesnesi) cevir) {
+  if (deger is! List) throw const FormatException('Liste bekleniyordu.');
+  return deger.map((e) => cevir(nesneOku(e))).toList(growable: false);
+}
+
+int kimlikOku(JsonNesnesi json, String alan) {
+  final id = zorunluInt(json, alan);
+  if (id <= 0) throw FormatException('Geçersiz kimlik: $alan');
+  return id;
 }

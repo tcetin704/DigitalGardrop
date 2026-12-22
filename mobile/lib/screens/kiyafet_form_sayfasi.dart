@@ -56,6 +56,7 @@ class _KiyafetFormSayfasiState extends State<KiyafetFormSayfasi> {
   String? _kategoriHatasi;
 
   bool _kaydediliyor = false;
+  bool _seciliyor = false;
   ApiException? _kayitHatasi;
 
   SecilenFotograf? _secilenFotograf;
@@ -121,6 +122,8 @@ class _KiyafetFormSayfasiState extends State<KiyafetFormSayfasi> {
 
   /// 6. HAFTA: Galeriden fotoğraf seçer ve web kurallarına göre doğrular.
   Future<void> _fotografSec() async {
+    if (_seciliyor || _kaydediliyor) return;
+    setState(() => _seciliyor = true);
     try {
       final fotograf = await widget.fotografSecici();
       if (fotograf == null || !mounted) return;
@@ -132,12 +135,14 @@ class _KiyafetFormSayfasiState extends State<KiyafetFormSayfasi> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _fotografHatasi = 'Fotoğraf seçilemedi.');
+    } finally {
+      if (mounted) setState(() => _seciliyor = false);
     }
   }
 
   Future<void> _kaydet() async {
     setState(() => _kayitHatasi = null);
-    if (_kaydediliyor || !_formKey.currentState!.validate()) {
+    if (_seciliyor || _kaydediliyor || !_formKey.currentState!.validate()) {
       return;
     }
 
@@ -147,7 +152,7 @@ class _KiyafetFormSayfasiState extends State<KiyafetFormSayfasi> {
       color: _renkController.text,
       season: _mevsim!,
       style: _stil!,
-      // Fotograf yukleme bu hafta yok; duzenlemede mevcut fotograf korunur.
+      // Yeni fotoğraf başarıyla yüklenene kadar mevcut adresi koru.
       imageUrl: widget.kiyafet?.imageUrl,
     );
 
@@ -173,7 +178,8 @@ class _KiyafetFormSayfasiState extends State<KiyafetFormSayfasi> {
             fotograf.ad,
           );
         } on ApiException catch (hata) {
-          mesaj = 'Kıyafet kaydedildi ancak fotoğraf yüklenemedi: '
+          mesaj =
+              'Kıyafet kaydedildi ancak fotoğraf yüklenemedi: '
               '${hata.kullaniciMesaji}';
         }
       }
@@ -185,9 +191,7 @@ class _KiyafetFormSayfasiState extends State<KiyafetFormSayfasi> {
       setState(() => _kayitHatasi = hata);
     } catch (_) {
       if (!mounted) return;
-      setState(
-        () => _kayitHatasi = const ApiException(ApiHataTuru.bilinmeyen),
-      );
+      setState(() => _kayitHatasi = const ApiException(ApiHataTuru.bilinmeyen));
     } finally {
       if (mounted) {
         setState(() => _kaydediliyor = false);
@@ -354,7 +358,7 @@ class _KiyafetFormSayfasiState extends State<KiyafetFormSayfasi> {
                 secilen: _secilenFotograf,
                 mevcutAdres: widget.kiyafet?.imageUrl,
                 hata: _fotografHatasi,
-                onSec: _kaydediliyor ? null : _fotografSec,
+                onSec: _seciliyor || _kaydediliyor ? null : _fotografSec,
               ),
             ] else if (widget.kiyafet?.imageUrl != null) ...[
               const SizedBox(height: 12),
@@ -370,7 +374,7 @@ class _KiyafetFormSayfasiState extends State<KiyafetFormSayfasi> {
             const SizedBox(height: 24),
             FilledButton.icon(
               key: const Key('formKaydet'),
-              onPressed: _kaydediliyor ? null : _kaydet,
+              onPressed: _seciliyor || _kaydediliyor ? null : _kaydet,
               icon: _kaydediliyor
                   ? const SizedBox(
                       width: 18,
@@ -378,7 +382,9 @@ class _KiyafetFormSayfasiState extends State<KiyafetFormSayfasi> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.save_outlined),
-              label: Text(widget.duzenleme ? 'Değişiklikleri Kaydet' : 'Kaydet'),
+              label: Text(
+                widget.duzenleme ? 'Değişiklikleri Kaydet' : 'Kaydet',
+              ),
             ),
           ],
         ),
@@ -449,7 +455,9 @@ class _FotografAlani extends StatelessWidget {
                 onPressed: onSec,
                 icon: const Icon(Icons.photo_library_outlined),
                 label: Text(
-                  secilenFotograf == null ? 'Fotoğraf seç' : 'Başka fotoğraf seç',
+                  secilenFotograf == null
+                      ? 'Fotoğraf seç'
+                      : 'Başka fotoğraf seç',
                 ),
               ),
               const SizedBox(height: 4),
@@ -486,8 +494,8 @@ class _KayitHatasiKutusu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final renkler = Theme.of(context).colorScheme;
-    final mesajlar = hata.tur == ApiHataTuru.dogrulama &&
-            hata.dogrulamaMesajlari.isNotEmpty
+    final mesajlar =
+        hata.tur == ApiHataTuru.dogrulama && hata.dogrulamaMesajlari.isNotEmpty
         ? hata.dogrulamaMesajlari
         : [hata.kullaniciMesaji];
 

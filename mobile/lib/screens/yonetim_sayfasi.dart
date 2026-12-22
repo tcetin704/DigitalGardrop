@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../logic/form_dogrulama.dart';
+import '../services/sosyal_repository.dart';
+import 'sosyal_akis_sayfasi.dart';
 import '../models/category.dart';
 import '../models/clothing_item.dart';
 import '../services/api_exception.dart';
@@ -25,10 +27,12 @@ class YonetimSayfasi extends StatelessWidget {
   const YonetimSayfasi({
     super.key,
     required this.yonetim,
+    this.sosyal,
     required this.repository,
   });
 
   final YonetimServisi yonetim;
+  final SosyalRepository? sosyal;
   final KiyafetRepository repository;
 
   @override
@@ -68,6 +72,22 @@ class YonetimSayfasi extends StatelessWidget {
               ),
             ),
           ),
+          if (sosyal?.hesap.yoneticiMi == true)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.shield_outlined),
+                title: const Text('Akış moderasyonu'),
+                subtitle: const Text('Gönderileri ve yorumları incele'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        SosyalAkisSayfasi(sosyal: sosyal!, moderasyon: true),
+                  ),
+                ),
+              ),
+            ),
           const SizedBox(height: 16),
           Text(
             'Bu bölüm yalnızca yönetici hesaplarında görünür. Yetkiler '
@@ -123,7 +143,10 @@ class _KategoriYonetimiSayfasiState extends State<KategoriYonetimiSayfasi> {
   }
 
   /// Sunucu işlemini çalıştırır, sonucu bildirir ve listeyi yeniler.
-  Future<void> _islem(Future<void> Function() islem, String basariMesaji) async {
+  Future<void> _islem(
+    Future<void> Function() islem,
+    String basariMesaji,
+  ) async {
     setState(() => _islemde = true);
     try {
       await islem();
@@ -441,10 +464,7 @@ class _IcerikYonetimiSayfasiState extends State<IcerikYonetimiSayfasi> {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('İçerik Yönetimi'),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: const Text('İçerik Yönetimi'), centerTitle: true),
       body: SafeArea(child: govde),
     );
   }

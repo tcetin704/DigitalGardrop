@@ -25,13 +25,9 @@ class KiyafetKarti extends StatelessWidget {
       child: ListTile(
         // 5. HAFTA: Fotografi varsa kucuk resim, yoksa veya yuklenemezse
         // kategori ikonu gosterilir.
-        leading: _KucukGorsel(kiyafet: kiyafet),
+        leading: KiyafetGorseli(kiyafet: kiyafet),
         // Uzun adlar tek satirda "..." ile kisaltilir.
-        title: Text(
-          kiyafet.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        title: Text(kiyafet.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(
           '${kiyafet.category} • ${kiyafet.color} • ${kiyafet.season}',
           maxLines: 1,
@@ -45,8 +41,8 @@ class KiyafetKarti extends StatelessWidget {
 }
 
 /// Liste kartındaki küçük fotoğraf veya kategori ikonu.
-class _KucukGorsel extends StatelessWidget {
-  const _KucukGorsel({required this.kiyafet});
+class KiyafetGorseli extends StatelessWidget {
+  const KiyafetGorseli({super.key, required this.kiyafet});
 
   final ClothingItem kiyafet;
 
@@ -65,9 +61,14 @@ class _KucukGorsel extends StatelessWidget {
         width: 48,
         height: 48,
         fit: BoxFit.cover,
+        loadingBuilder: (context, child, durum) => durum == null
+            ? child
+            : const SizedBox.square(
+                dimension: 48,
+                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+              ),
         errorBuilder: (context, error, stackTrace) => ikon,
       ),
     );
   }
 }
-

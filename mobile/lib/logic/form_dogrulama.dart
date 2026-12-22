@@ -141,3 +141,30 @@ String? fotografDogrula(String dosyaAdi, int boyut) {
   }
   return null;
 }
+
+// 7. hafta mobil kuralları. API sözleşmesi önerisiyle birlikte güncellenir.
+String? kombinAdiDogrula(String? deger) {
+  final uzunluk = (deger ?? '').trim().length;
+  return uzunluk < 3 || uzunluk > 80
+      ? 'Kombin adı 3–80 karakter olmalı.'
+      : null;
+}
+
+String? aciklamaDogrula(String? deger) => (deger ?? '').trim().length > 500
+    ? 'Açıklama en fazla 500 karakter olabilir.'
+    : null;
+
+String? yorumDogrula(String? deger) {
+  final metin = (deger ?? '').trim();
+  if (metin.isEmpty) return 'Yorum boş olamaz.';
+  return metin.length > 500 ? 'Yorum en fazla 500 karakter olabilir.' : null;
+}
+
+String? parcalariDogrula(Iterable<int> idler) {
+  final farkli = idler.toSet();
+  return farkli.length < 2 ||
+          farkli.length != idler.length ||
+          farkli.any((id) => id <= 0)
+      ? 'En az iki farklı kıyafet seç.'
+      : null;
+}

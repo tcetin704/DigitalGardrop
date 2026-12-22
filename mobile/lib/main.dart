@@ -6,6 +6,7 @@ import 'screens/oturum_kapisi.dart';
 import 'services/api_client.dart';
 import 'services/kiyafet_repository.dart';
 import 'services/oturum_servisi.dart';
+import 'services/paylasim_servisi.dart';
 import 'services/yonetim_servisi.dart';
 
 void main() {
@@ -18,6 +19,7 @@ class DigitalGardropApp extends StatefulWidget {
     this.repository,
     this.oturum,
     this.yonetim,
+    this.paylasim,
   });
 
   /// 4. HAFTA: Gardirobum ekraninin veri kaynagi.
@@ -29,6 +31,7 @@ class DigitalGardropApp extends StatefulWidget {
 
   /// 6. HAFTA: Yonetici islemleri. Verilmezse Web API kullanilir.
   final YonetimServisi? yonetim;
+  final PaylasimServisi? paylasim;
 
   @override
   State<DigitalGardropApp> createState() => _DigitalGardropAppState();
@@ -64,6 +67,7 @@ class _DigitalGardropAppState extends State<DigitalGardropApp> {
         oturum: _oturum,
         repository: _repository,
         yonetim: _yonetim,
+        paylasim: widget.paylasim ?? PaylasimServisi(_api),
       ),
       // 3. HAFTA: Isimli rotalar ile sayfa gecisi
       routes: {
@@ -80,11 +84,17 @@ class AnaSayfa extends StatelessWidget {
   const AnaSayfa({
     super.key,
     this.onGardirobaGit,
+    this.islemler,
+    this.oturumAcik = false,
+    this.hesapAdi,
     this.girisDugmesiniGoster = true,
   });
 
   /// 6. HAFTA: Alt menülü kabukta "Gardırobumu Aç" sekme değiştirir.
   final VoidCallback? onGardirobaGit;
+  final Widget? islemler;
+  final bool oturumAcik;
+  final String? hesapAdi;
 
   /// 6. HAFTA: Giriş yapılmışken giriş düğmesi gizlenir.
   final bool girisDugmesiniGoster;
@@ -118,7 +128,9 @@ class AnaSayfa extends StatelessWidget {
     var mevsim = 'Yaz';
 
     // final
-    final String kullaniciAdi = 'Demo Kullanıcı';
+    final String kullaniciAdi = oturumAcik
+        ? (hesapAdi ?? '')
+        : 'Demo Kullanıcı';
 
     // Aritmetik operator
     double indirimliFiyat = fiyat * (1 - indirimOrani);
@@ -171,7 +183,7 @@ class AnaSayfa extends StatelessWidget {
 
               Center(
                 child: Text(
-                  'Merhaba, $kullaniciAdi!',
+                  kullaniciAdi.isEmpty ? 'Merhaba!' : 'Merhaba, $kullaniciAdi!',
                   style: const TextStyle(
                     fontSize: 16,
                     color: Colors.deepPurple,
@@ -208,171 +220,178 @@ class AnaSayfa extends StatelessWidget {
               // 4. HAFTA: Giris / kayit ekranina gecis
               if (girisDugmesiniGoster)
                 Center(
-                child: TextButton.icon(
-                  key: const Key('girisSayfasiButonu'),
-                  onPressed: () async {
-                    final girisYapildi = await Navigator.pushNamed(
-                      context,
-                      GirisSayfasi.routeName,
-                    );
-                    if (girisYapildi == true && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Giriş yapıldı. Gardırobunu açabilirsin.',
-                          ),
-                        ),
+                  child: TextButton.icon(
+                    key: const Key('girisSayfasiButonu'),
+                    onPressed: () async {
+                      final girisYapildi = await Navigator.pushNamed(
+                        context,
+                        GirisSayfasi.routeName,
                       );
-                    }
-                  },
-                  icon: const Icon(Icons.login),
-                  label: const Text('Giriş yap / Kayıt ol'),
+                      if (girisYapildi == true && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Giriş yapıldı. Gardırobunu açabilirsin.',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.login),
+                    label: const Text('Giriş yap / Kayıt ol'),
+                  ),
                 ),
-              ),
 
               const SizedBox(height: 25),
 
-              // GARDIROP OZETI
-              SizedBox(
-                width: double.infinity,
-                child: Card(
-                  color: Colors.deepPurple.shade50,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Gardırop Özeti',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
+              ?islemler,
+              if (!oturumAcik) ...[
+                const Text(
+                  'Örnek veri • Dart alıştırması',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                // GARDIROP OZETI
+                SizedBox(
+                  width: double.infinity,
+                  child: Card(
+                    color: Colors.deepPurple.shade50,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Gardırop Özeti',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text('Toplam kıyafet: $kiyafetSayisi'),
-                        Text(
-                          'Kapasite: $kiyafetSayisi / $maksimumKiyafetSayisi',
-                        ),
-                        Text('Mevsim: $mevsim'),
-                        Text(
-                          'Kapasite durumu: '
-                          '${kapasiteUygunMu ? "Uygun" : "Dolu"}',
-                        ),
-                      ],
+                          const SizedBox(height: 10),
+                          Text('Toplam kıyafet: $kiyafetSayisi'),
+                          Text(
+                            'Kapasite: $kiyafetSayisi / $maksimumKiyafetSayisi',
+                          ),
+                          Text('Mevsim: $mevsim'),
+                          Text(
+                            'Kapasite durumu: '
+                            '${kapasiteUygunMu ? "Uygun" : "Dolu"}',
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
 
-              const SizedBox(height: 25),
+                const SizedBox(height: 25),
 
-              // KATEGORILER
-              const Text(
-                'Kıyafet Kategorileri',
-                style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
-              ),
-
-              const SizedBox(height: 12),
-
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: kategoriler.map((kategoriAdi) {
-                  return Chip(
-                    label: Text(kategoriAdi),
-                    backgroundColor: Colors.deepPurple.shade50,
-                  );
-                }).toList(),
-              ),
-
-              const SizedBox(height: 25),
-
-              // KIYAFETLER
-              const Text(
-                'Gardırobum',
-                style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
-              ),
-
-              const SizedBox(height: 12),
-
-              Card(
-                child: ListTile(
-                  leading: Icon(
-                    favoriMi ? Icons.favorite : Icons.favorite_border,
-                    color: favoriMi ? Colors.red : Colors.grey,
-                  ),
-                  title: Text(kiyafetAdi),
-                  subtitle: Text(
-                    '$kategori - $renk\n'
-                    'Desen: $desenBilgisi\n'
-                    'Fiyat: ${fiyat.toStringAsFixed(2)} TL',
-                  ),
-                  isThreeLine: true,
-                  trailing: Icon(
-                    favoriMi ? Icons.star : Icons.star_border,
-                    color: Colors.amber,
-                  ),
+                // KATEGORILER
+                const Text(
+                  'Kıyafet Kategorileri',
+                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
                 ),
-              ),
 
-              const Card(
-                child: ListTile(
-                  leading: Icon(Icons.checkroom, color: Colors.deepPurple),
-                  title: Text('Mavi Kot Pantolon'),
-                  subtitle: Text('Alt Giyim - Mavi'),
+                const SizedBox(height: 12),
+
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: kategoriler.map((kategoriAdi) {
+                    return Chip(
+                      label: Text(kategoriAdi),
+                      backgroundColor: Colors.deepPurple.shade50,
+                    );
+                  }).toList(),
                 ),
-              ),
 
-              const Card(
-                child: ListTile(
-                  leading: Icon(Icons.checkroom, color: Colors.deepPurple),
-                  title: Text('Beyaz Spor Ayakkabı'),
-                  subtitle: Text('Ayakkabı - Beyaz'),
+                const SizedBox(height: 25),
+
+                // KIYAFETLER
+                const Text(
+                  'Gardırobum',
+                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
                 ),
-              ),
 
-              const SizedBox(height: 20),
+                const SizedBox(height: 12),
 
-              // FIYAT HESAPLAMA
-              SizedBox(
-                width: double.infinity,
-                child: Card(
-                  color: Colors.green.shade50,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Fiyat Hesaplama',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          'Normal fiyat: '
-                          '${fiyat.toStringAsFixed(2)} TL',
-                        ),
-                        Text(
-                          'İndirim oranı: '
-                          '%${(indirimOrani * 100).toStringAsFixed(0)}',
-                        ),
-                        Text(
-                          'İndirimli fiyat: '
-                          '${indirimliFiyat.toStringAsFixed(2)} TL',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.green,
-                          ),
-                        ),
-                      ],
+                Card(
+                  child: ListTile(
+                    leading: Icon(
+                      favoriMi ? Icons.favorite : Icons.favorite_border,
+                      color: favoriMi ? Colors.red : Colors.grey,
+                    ),
+                    title: Text(kiyafetAdi),
+                    subtitle: Text(
+                      '$kategori - $renk\n'
+                      'Desen: $desenBilgisi\n'
+                      'Fiyat: ${fiyat.toStringAsFixed(2)} TL',
+                    ),
+                    isThreeLine: true,
+                    trailing: Icon(
+                      favoriMi ? Icons.star : Icons.star_border,
+                      color: Colors.amber,
                     ),
                   ),
                 ),
-              ),
+
+                const Card(
+                  child: ListTile(
+                    leading: Icon(Icons.checkroom, color: Colors.deepPurple),
+                    title: Text('Mavi Kot Pantolon'),
+                    subtitle: Text('Alt Giyim - Mavi'),
+                  ),
+                ),
+
+                const Card(
+                  child: ListTile(
+                    leading: Icon(Icons.checkroom, color: Colors.deepPurple),
+                    title: Text('Beyaz Spor Ayakkabı'),
+                    subtitle: Text('Ayakkabı - Beyaz'),
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                // FIYAT HESAPLAMA
+                SizedBox(
+                  width: double.infinity,
+                  child: Card(
+                    color: Colors.green.shade50,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Fiyat Hesaplama',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Normal fiyat: '
+                            '${fiyat.toStringAsFixed(2)} TL',
+                          ),
+                          Text(
+                            'İndirim oranı: '
+                            '%${(indirimOrani * 100).toStringAsFixed(0)}',
+                          ),
+                          Text(
+                            'İndirimli fiyat: '
+                            '${indirimliFiyat.toStringAsFixed(2)} TL',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.green,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

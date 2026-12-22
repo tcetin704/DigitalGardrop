@@ -58,14 +58,30 @@ class ApiClient {
   /// çağrılır. Uygulama bu bildirimle kullanıcıyı giriş ekranına yönlendirir.
   void Function()? oturumSuresiDoldu;
 
+  // Eski bir isteğin geç yanıtı yeni oturumun çerezlerini değiştiremez.
+  int _oturumNo = 0;
+
   /// Saklanan tüm çerezleri siler (çıkış yap).
   void oturumuKapat() {
+    _oturumNo++;
+    _okumalar.clear();
     _cerezler.clear();
     _antiforgeryAnahtari = null;
   }
 
-  /// GET isteği gönderir ve çözülmüş JSON değerini döndürür.
-  Future<Object?> getJson(String yol) async {
+  // Yalnızca devam eden aynı oturumdaki okumaları birleştir.
+  final _okumalar = <String, Future<Object?>>{};
+  Future<Object?> getJson(String yol) {
+    final mevcut = _okumalar[yol];
+    if (mevcut != null) return mevcut;
+    late final Future<Object?> istek;
+    istek = _oku(yol).whenComplete(() {
+      if (identical(_okumalar[yol], istek)) _okumalar.remove(yol);
+    });
+    return _okumalar[yol] = istek;
+  }
+
+  Future<Object?> _oku(String yol) async {
     final adres = _adresOlustur(yol);
     final yanit = await _gonder('GET', adres, basliklar: _apiBasliklari);
     _durumKodunuKontrolEt(yanit, adres);
@@ -135,6 +151,7 @@ class ApiClient {
       jsonGovde: govde,
     );
     _durumKodunuKontrolEt(yanit, adres);
+    _okumalar.clear();
     if (_govdeyiOku(yanit).trim().isEmpty) {
       return null;
     }
@@ -182,7 +199,11 @@ class ApiClient {
 
     if (yanit.statusCode == 400 &&
         _dogrulamaHatalari(yanit).isEmpty &&
-        yol != '/api/tryon') {
+        yol != '/api/tryon' &&
+        const <String?>{
+          null,
+          "Bad Request",
+        }.contains(_problemAciklamasi(yanit))) {
       yanit = await _yazmaIsteginiGonder(
         metot,
         adres,
@@ -193,6 +214,7 @@ class ApiClient {
     }
 
     _durumKodunuKontrolEt(yanit, adres);
+    _okumalar.clear();
     if (_govdeyiOku(yanit).trim().isEmpty) {
       return null;
     }
@@ -311,6 +333,7 @@ class ApiClient {
     Uri adres, {
     Duration? zamanAsimi,
   }) async {
+    final baslangic = _oturumNo;
     final sure = zamanAsimi ?? _zamanAsimi;
     istek.followRedirects = false;
     if (_cerezler.isNotEmpty) {
@@ -320,7 +343,26 @@ class ApiClient {
     try {
       final akis = await _client.send(istek).timeout(sure);
       final yanit = await http.Response.fromStream(akis).timeout(sure);
+      if (baslangic != _oturumNo) {
+        throw const ApiException(ApiHataTuru.oturumSuresiDoldu);
+      }
+      // Sunucu 401 ile birlikte çerezi yenileyebilir veya silebilir.
+      final oturumAcikti = oturumVar;
       _cerezleriKaydet(yanit);
+      final kod = yanit.statusCode;
+      final giriseDondu =
+          kod >= 300 &&
+          kod < 400 &&
+          (yanit.headers['location'] ?? '').contains('/Account/Login');
+      if ((oturumAcikti || oturumVar) && (kod == 401 || giriseDondu)) {
+        oturumuKapat();
+        oturumSuresiDoldu?.call();
+        throw ApiException(
+          ApiHataTuru.oturumSuresiDoldu,
+          durumKodu: kod,
+          ayrinti: adres.toString(),
+        );
+      }
       return yanit;
     } on TimeoutException {
       throw ApiException(ApiHataTuru.zamanAsimi, ayrinti: adres.toString());
@@ -382,15 +424,6 @@ class ApiClient {
         ayrinti: ayrinti,
         alanHatalari: _dogrulamaHatalari(yanit),
         sunucuMesaji: _problemAciklamasi(yanit),
-      );
-    } else if (kod == 401 && oturumVar) {
-      // 6. HAFTA: Oturum acikti ama sunucu artik kabul etmiyor (sure doldu).
-      oturumuKapat();
-      oturumSuresiDoldu?.call();
-      throw ApiException(
-        ApiHataTuru.oturumSuresiDoldu,
-        durumKodu: kod,
-        ayrinti: ayrinti,
       );
     } else if (kod == 403) {
       throw ApiException(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/kiyafet_repository.dart';
 import '../services/oturum_servisi.dart';
 import '../services/yonetim_servisi.dart';
+import '../services/paylasim_servisi.dart';
 import 'ana_kabuk.dart';
 import 'giris_sayfasi.dart';
 
@@ -21,11 +22,13 @@ class OturumKapisi extends StatefulWidget {
     required this.oturum,
     required this.repository,
     required this.yonetim,
+    required this.paylasim,
   });
 
   final OturumServisi oturum;
   final KiyafetRepository repository;
   final YonetimServisi yonetim;
+  final PaylasimServisi paylasim;
 
   @override
   State<OturumKapisi> createState() => _OturumKapisiState();
@@ -60,8 +63,15 @@ class _OturumKapisiState extends State<OturumKapisi> {
     _girisEkraninaDon('Oturumunun süresi doldu. Lütfen tekrar giriş yap.');
   }
 
+  bool _cikiliyor = false;
   Future<void> _cikisYap() async {
-    await widget.oturum.cikisYap();
+    if (_cikiliyor) return;
+    _cikiliyor = true;
+    try {
+      await widget.oturum.cikisYap();
+    } finally {
+      _cikiliyor = false;
+    }
     if (!mounted) return;
     _girisEkraninaDon('Çıkış yapıldı.');
   }
@@ -87,6 +97,7 @@ class _OturumKapisiState extends State<OturumKapisi> {
           repository: widget.repository,
           oturum: widget.oturum,
           yonetim: widget.yonetim,
+          paylasim: widget.paylasim,
           onCikis: _cikisYap,
         );
       case _KapiDurumu.ornekVeri:

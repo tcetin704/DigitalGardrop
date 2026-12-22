@@ -53,7 +53,9 @@ class _ProfilSayfasiState extends State<ProfilSayfasi> {
       if (!mounted) return;
       setState(() {
         _hesap = hesap;
-        _kiyafetler = kiyafetler;
+        _kiyafetler = hesap?.yoneticiMi == true
+            ? kiyafetler.where((k) => k.userId == hesap!.id).toList()
+            : kiyafetler;
         _yukleniyor = false;
       });
       if (hesap != null) {
@@ -87,7 +89,7 @@ class _ProfilSayfasiState extends State<ProfilSayfasi> {
         ],
       ),
     );
-    if (onay == true) {
+    if (mounted && onay == true) {
       widget.onCikis();
     }
   }
@@ -99,6 +101,13 @@ class _ProfilSayfasiState extends State<ProfilSayfasi> {
         title: const Text('Profil'),
         centerTitle: true,
         actions: [
+          if (widget.oturum != null)
+            IconButton(
+              key: const Key('cikisYapButonu'),
+              tooltip: 'Çıkış yap',
+              icon: const Icon(Icons.logout),
+              onPressed: _cikisOnayi,
+            ),
           IconButton(
             tooltip: 'Yenile',
             icon: const Icon(Icons.refresh),
@@ -150,13 +159,6 @@ class _ProfilSayfasiState extends State<ProfilSayfasi> {
             onPressed: widget.onCikis,
             icon: const Icon(Icons.login),
             label: const Text('Giriş ekranına dön'),
-          )
-        else
-          OutlinedButton.icon(
-            key: const Key('cikisYapButonu'),
-            onPressed: _cikisOnayi,
-            icon: const Icon(Icons.logout),
-            label: const Text('Çıkış yap'),
           ),
       ],
     );
@@ -261,10 +263,7 @@ class _GardiropOzeti extends StatelessWidget {
                   ),
                 ),
                 Expanded(
-                  child: _Sayac(
-                    deger: kategoriler.length,
-                    etiket: 'Kategori',
-                  ),
+                  child: _Sayac(deger: kategoriler.length, etiket: 'Kategori'),
                 ),
                 Expanded(
                   child: _Sayac(

@@ -19,6 +19,7 @@ class GardirobumSayfasi extends StatefulWidget {
   const GardirobumSayfasi({
     super.key,
     this.repository,
+    this.onListeGuncellendi,
     this.oturum,
     this.onCikis,
     this.aktif = true,
@@ -30,6 +31,7 @@ class GardirobumSayfasi extends StatefulWidget {
   /// Veri kaynağı. Verilmezse Web API kullanılır.
   /// (Testlerde sahte veya yerel kaynak verilebilir.)
   final KiyafetRepository? repository;
+  final ValueChanged<List<ClothingItem>>? onListeGuncellendi;
 
   /// 4. HAFTA: Giriş/çıkış işlemleri. null ise giriş düğmeleri gösterilmez.
   final OturumServisi? oturum;
@@ -100,12 +102,19 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi>
   // 4. HAFTA: Yukleme -> basari / hata akisi
   // 5. HAFTA: [sessiz] yenilemede liste ekranda kalir; hata olursa yalnizca
   // mesaj gosterilir (ekleme/duzenleme/silme sonrasi ve asagi cekince).
-  Future<void> _kiyafetleriYukle({bool sessiz = false}) async {
+  Future<void>? _istek;
+  Future<void> _kiyafetleriYukle({bool sessiz = false}) =>
+      _istek ??= _listeyiAl(sessiz: sessiz).whenComplete(() => _istek = null);
+
+  Future<void> _listeyiAl({required bool sessiz}) async {
     if (sessiz && _durum == _YuklemeDurumu.hazir) {
       try {
         final liste = await _repository.kiyafetleriGetir();
         if (!mounted) return;
         setState(() => _kiyafetler = liste);
+        if (_repository == widget.repository) {
+          widget.onListeGuncellendi?.call(liste);
+        }
       } on ApiException catch (hata) {
         if (!mounted) return;
         _mesajGoster('Liste yenilenemedi: ${hata.kullaniciMesaji}');
@@ -129,6 +138,9 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi>
         _kaynakAdi = _repository.kaynakAdi;
         _durum = _YuklemeDurumu.hazir;
       });
+      if (_repository == widget.repository) {
+        widget.onListeGuncellendi?.call(liste);
+      }
     } on ApiException catch (hata) {
       if (!mounted) return;
       setState(() {

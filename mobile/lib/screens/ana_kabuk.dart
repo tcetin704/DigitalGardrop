@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../main.dart';
+import '../models/clothing_item.dart';
+import '../services/paylasim_servisi.dart';
+import '../services/kombin_repository.dart';
+import '../services/sosyal_repository.dart';
+import 'kombin_sayfasi.dart';
+import 'sosyal_akis_sayfasi.dart';
 import '../models/hesap_bilgisi.dart';
 import '../services/api_exception.dart';
 import '../services/kiyafet_repository.dart';
@@ -23,6 +29,7 @@ class AnaKabuk extends StatefulWidget {
     required this.onCikis,
     this.oturum,
     this.yonetim,
+    this.paylasim,
   });
 
   final KiyafetRepository repository;
@@ -31,6 +38,7 @@ class AnaKabuk extends StatefulWidget {
   /// null ise örnek veri modu: profil ve yönetim kullanılamaz.
   final OturumServisi? oturum;
   final YonetimServisi? yonetim;
+  final PaylasimServisi? paylasim;
 
   @override
   State<AnaKabuk> createState() => _AnaKabukState();
@@ -39,6 +47,90 @@ class AnaKabuk extends StatefulWidget {
 class _AnaKabukState extends State<AnaKabuk> {
   int _sekme = 0;
   HesapBilgisi? _hesap;
+  List<ClothingItem>? _liste;
+  KombinRepository? _taslak;
+  ApiException? _hesapHatasi;
+
+  Widget _islemler(SosyalRepository? sosyal) {
+    final hesap = _hesap;
+    if (widget.oturum != null && hesap == null) {
+      if (_hesapHatasi == null) return const LinearProgressIndicator();
+      return Column(
+        children: [
+          Text(_hesapHatasi!.kullaniciMesaji),
+          TextButton(onPressed: _hesabiYukle, child: const Text('Tekrar dene')),
+        ],
+      );
+    }
+    final id = hesap?.id ?? 0;
+    if (_taslak?.kullaniciId != id) {
+      _taslak = KombinRepository(widget.repository, id, null);
+    }
+    final sayi = _liste
+        ?.where((k) => hesap?.yoneticiMi != true || k.userId == id)
+        .length;
+    return Column(
+      children: [
+        if (hesap != null && sayi != null)
+          ListTile(
+            leading: const Icon(Icons.checkroom),
+            title: Text('Gardırobunda $sayi kıyafet var'),
+            subtitle: const Text('Kategori ve mevsim özeti profilde'),
+          ),
+        if (sosyal != null) ...[
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.layers_outlined),
+              title: const Text('Kombinlerim'),
+              subtitle: const Text('Oluştur, düzenle ve paylaş'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => KombinSayfasi(
+                    repository: KombinRepository(
+                      widget.repository,
+                      id,
+                      widget.paylasim,
+                    ),
+                    sosyal: sosyal,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.dynamic_feed_outlined),
+              title: const Text('Sosyal akış'),
+              subtitle: const Text('Gönderiler, beğeniler ve yorumlar'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => SosyalAkisSayfasi(sosyal: sosyal),
+                ),
+              ),
+            ),
+          ),
+        ],
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.phone_android),
+            title: const Text('Kombin taslakları'),
+            subtitle: const Text('Yalnızca bu oturumda • Paylaşılmaz'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => KombinSayfasi(repository: _taslak!),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   void initState() {
@@ -50,14 +142,15 @@ class _AnaKabukState extends State<AnaKabuk> {
   }
 
   /// Yönetici sekmesinin gösterilip gösterilmeyeceği için hesap bilgisi.
-  /// Hata olursa profil ekranı kendi hata mesajını gösterir.
+  /// Hesap henüz alınamadıysa ana sayfada tekrar deneme seçeneği gösterilir.
   Future<void> _hesabiYukle() async {
+    if (_hesapHatasi != null) setState(() => _hesapHatasi = null);
     try {
       final hesap = await widget.oturum!.hesapBilgisiniGetir();
       if (!mounted) return;
       setState(() => _hesap = hesap);
-    } on ApiException {
-      // Sessiz: profil sekmesi tekrar dene secenegi sunar.
+    } on ApiException catch (hata) {
+      if (mounted) setState(() => _hesapHatasi = hata);
     }
   }
 
@@ -69,32 +162,46 @@ class _AnaKabukState extends State<AnaKabuk> {
         oturum != null && yonetim != null && (_hesap?.yoneticiMi ?? false);
 
     final repo = widget.repository;
+    final studyo = oturum != null && repo is ApiKiyafetRepository;
+    final sosyal = widget.paylasim != null && _hesap != null
+        ? SosyalRepository(widget.paylasim!, _hesap!)
+        : null;
     final sayfalar = <Widget>[
-      if (oturum != null && repo is ApiKiyafetRepository)
-        StudyoSayfasi(
-          servis: repo.studyo,
-          ad: _hesap?.ad,
-          gardirobuAc: () => setState(() => _sekme = 1),
-        )
-      else
-        AnaSayfa(
-          onGardirobaGit: () => setState(() => _sekme = 1),
-          girisDugmesiniGoster: false,
-        ),
+      AnaSayfa(
+        onGardirobaGit: () => setState(() => _sekme = 1),
+        girisDugmesiniGoster: false,
+        hesapAdi: _hesap?.ad,
+        oturumAcik: oturum != null,
+        islemler: _islemler(sosyal),
+      ),
       GardirobumSayfasi(
+        onListeGuncellendi: (liste) => setState(() => _liste = liste),
         aktif: _sekme == 1,
         repository: widget.repository,
         oturum: oturum,
         onCikis: widget.onCikis,
       ),
-      ProfilSayfasi(
-        oturum: oturum,
-        repository: widget.repository,
-        onCikis: widget.onCikis,
-        onHesapGuncellendi: (hesap) => setState(() => _hesap = hesap),
-      ),
+      if (_sekme != 2)
+        const SizedBox.shrink()
+      else
+        ProfilSayfasi(
+          oturum: oturum,
+          repository: widget.repository,
+          onCikis: widget.onCikis,
+          onHesapGuncellendi: (hesap) => setState(() => _hesap = hesap),
+        ),
+      if (studyo)
+        StudyoSayfasi(
+          servis: repo.studyo,
+          ad: _hesap?.ad,
+          gardirobuAc: () => setState(() => _sekme = 1),
+        ),
       if (yonetici)
-        YonetimSayfasi(yonetim: yonetim, repository: widget.repository),
+        YonetimSayfasi(
+          sosyal: sosyal,
+          yonetim: yonetim,
+          repository: widget.repository,
+        ),
     ];
 
     // Yonetici sekmesi kaybolursa (or. baska hesap) gecerli sekmeye don.
@@ -122,6 +229,12 @@ class _AnaKabukState extends State<AnaKabuk> {
             selectedIcon: Icon(Icons.person),
             label: 'Profil',
           ),
+          if (studyo)
+            const NavigationDestination(
+              icon: Icon(Icons.auto_awesome_outlined),
+              selectedIcon: Icon(Icons.auto_awesome),
+              label: 'Stüdyo',
+            ),
           if (yonetici)
             const NavigationDestination(
               icon: Icon(Icons.admin_panel_settings_outlined),
