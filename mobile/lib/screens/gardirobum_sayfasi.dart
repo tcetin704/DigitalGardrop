@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+
+import '../widgets/ios_gecisi.dart';
+import '../services/studyo_servisi.dart';
 
 import '../data/ornek_kiyafetler.dart';
 import '../logic/gardirop_islemleri.dart';
@@ -247,6 +251,21 @@ class _GardirobumSayfasiState extends State<GardirobumSayfasi>
         title: const Text('Gardırobum'),
         centerTitle: true,
         actions: [
+          if (defaultTargetPlatform == TargetPlatform.iOS &&
+              (widget.oturum?.girisYapildi ?? false) &&
+              _repository is ApiKiyafetRepository)
+            IconButton(
+              tooltip: 'Gelişmiş kıyafet ekle',
+              icon: const Icon(Icons.auto_fix_high),
+              onPressed: () async {
+                final servis = (_repository as ApiKiyafetRepository).studyo;
+                await iosGecisi(
+                  context,
+                  () => servis.webAc('/ClothingItems/Create'),
+                );
+                if (mounted) await _kiyafetleriYukle(sessiz: true);
+              },
+            ),
           if (widget.oturum?.girisYapildi ?? false)
             IconButton(
               key: const Key('cikisButonu'),

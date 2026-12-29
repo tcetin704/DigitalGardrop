@@ -35,10 +35,28 @@ class PaylasimServisi {
 
   Post _gonderi(JsonNesnesi json) => Post.fromJson(json, kombinCoz: _kombin);
 
-  Future<List<Outfit>> kombinListesi() =>
-      _oku(kombinler, (json) => listeOku(json, _kombin));
-  Future<Outfit> kombin(int id) =>
-      _oku('$kombinler/$id', (json) => _kombin(nesneOku(json)));
+  // /api/outfits yalnız oturum sahibinin kayıtlarını, düz parça listesiyle döndürür.
+  Outfit _kendiKombinim(JsonNesnesi j, int sahip) {
+    if (j.containsKey('userId')) return _kombin(j);
+    return _kombin({
+      ...j,
+      'userId': sahip,
+      'items': listeOku(
+        j['items'],
+        (p) => {
+          'clothingItemId': p['id'],
+          'clothingItem': {...p, 'userId': p['userId'] ?? sahip},
+        },
+      ),
+    });
+  }
+
+  Future<List<Outfit>> kombinListesi(int sahip) => _oku(
+    kombinler,
+    (json) => listeOku(json, (j) => _kendiKombinim(j, sahip)),
+  );
+  Future<Outfit> kombin(int id, int sahip) =>
+      _oku('$kombinler/$id', (json) => _kendiKombinim(nesneOku(json), sahip));
   Future<void> kombinKaydet(int? id, JsonNesnesi veri) async {
     if (id == null) {
       await api.postJson(kombinler, veri);
@@ -61,12 +79,31 @@ class PaylasimServisi {
     );
   }
 
-  Future<Sayfa<Post>> akis(int sayfa, bool moderasyon) =>
-      _sayfa(moderasyon ? '/api/admin/posts' : gonderiler, sayfa, _gonderi);
-  Future<Post> gonderi(int id) =>
-      _oku('$gonderiler/$id', (json) => _gonderi(nesneOku(json)));
+  Future<Sayfa<Post>> akis(int sayfa, bool moderasyon, int bakan) {
+    if (moderasyon) return _sayfa('/api/admin/posts', sayfa, _gonderi);
+    if (sayfa < 1) throw const ApiException(ApiHataTuru.dogrulama);
+    return _oku('$gonderiler?page=$sayfa&pageSize=20', (j) {
+      final m = nesneOku(j);
+      if (m.containsKey('posts')) {
+        if (m['page'] != sayfa) throw const FormatException();
+        return Sayfa.fromJson({
+          'items': m['posts'],
+          'hasNext': m['more'],
+        }, (p) => Post.web(p, bakan));
+      }
+      return Sayfa.fromJson(m, _gonderi);
+    });
+  }
+
+  Future<Post> gonderi(int id, int bakan) => _oku('$gonderiler/$id', (j) {
+    final m = nesneOku(j);
+    if (m.containsKey('post')) {
+      return Post.web(nesneOku(m['post']), bakan, parcalar: m['pieces']);
+    }
+    return _gonderi(m);
+  });
   Future<void> paylas(int kombinId, String metin) async {
-    await api.postJson(gonderiler, {'outfitId': kombinId, 'caption': metin});
+    await api.postJson(gonderiler, {'outfitId': kombinId, 'text': metin});
   }
 
   Future<void> duzenle(int id, String metin) async {
@@ -77,14 +114,30 @@ class PaylasimServisi {
   Future<void> begeni(int id, bool ekle) async {
     final yol = '$gonderiler/$id/like';
     if (ekle) {
-      await api.postJson(yol, {});
+      await api.putJson(yol, {});
     } else {
       await api.deleteIstegi(yol);
     }
   }
 
-  Future<Sayfa<Comment>> yorumlar(int id, int sayfa) =>
-      _sayfa('$gonderiler/$id/comments', sayfa, Comment.fromJson);
+  Future<Sayfa<Comment>> yorumlar(int id, int sayfa, {bool eski = false}) {
+    if (eski) {
+      return _sayfa('$gonderiler/$id/comments', sayfa, Comment.fromJson);
+    }
+    if (sayfa < 1) throw const ApiException(ApiHataTuru.dogrulama);
+    return _oku('$gonderiler/$id?page=$sayfa', (j) {
+      final m = nesneOku(j);
+      if (nesneOku(m['post'])['id'] != id || m['commentPage'] != sayfa) {
+        throw const FormatException();
+      }
+      return Sayfa.fromJson(
+        {'items': m['comments'], 'hasNext': m['moreComments']},
+        (y) =>
+            Comment.fromJson({...y, 'postId': id, 'displayName': y['author']}),
+      );
+    });
+  }
+
   Future<void> yorumYaz(int id, String metin) async {
     await api.postJson('$gonderiler/$id/comments', {'text': metin});
   }

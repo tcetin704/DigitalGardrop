@@ -1,14 +1,20 @@
 import 'dart:async';
-import 'dart:typed_data';
+
+import 'deneme_profili_sayfasi.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+
+import '../widgets/ios_gecisi.dart';
 
 import '../models/clothing_item.dart';
 import '../services/api_exception.dart';
 import '../services/fotograf_secici.dart';
 import '../services/studyo_servisi.dart';
 
-String _hata(Object e) => e is ApiException
+String _hata(Object e) => e is ApiException && e.durumKodu == 429
+    ? 'İstek sınırına ulaştın. Biraz bekleyip tekrar dene.'
+    : e is ApiException
     ? e.kullaniciMesaji
     : 'İşlem tamamlanamadı. Tekrar deneyebilirsin.';
 
@@ -24,7 +30,7 @@ class StudyoSayfasi extends StatelessWidget {
   final String? ad;
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Dijital Gardırop')),
+    appBar: AppBar(title: const Text('Stüdyo')),
     body: ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -54,6 +60,45 @@ class StudyoSayfasi extends StatelessWidget {
           'Kendi fotoğrafında kıyafetlerini dene',
           () => _ac(context, _Denemeler(servis)),
         ),
+        if (defaultTargetPlatform == TargetPlatform.iOS) ...[
+          _kart(
+            context,
+            Icons.view_in_ar,
+            'Sanal Podyumum',
+            'Sonuçları incele, Meshy ile 3D model oluştur veya indir',
+            () => iosGecisi(context, () => servis.webAc('/TryOn/Podium')),
+          ),
+          _kart(
+            context,
+            Icons.auto_fix_high,
+            'Gelişmiş kıyafet ekle',
+            'Ürün fotoğrafı, üzerimdeki parça veya internetten görsel',
+            () async {
+              if (await iosGecisi(
+                    context,
+                    () => servis.webAc('/ClothingItems/Create'),
+                  ) &&
+                  context.mounted) {
+                gardirobuAc();
+              }
+            },
+          ),
+          _kart(
+            context,
+            Icons.collections_outlined,
+            'Birden fazla kıyafet',
+            'Tek fotoğraftan 2–4 ürünü ayrı kaydet',
+            () async {
+              if (await iosGecisi(
+                    context,
+                    () => servis.webAc('/ClothingItems/CreateBatch'),
+                  ) &&
+                  context.mounted) {
+                gardirobuAc();
+              }
+            },
+          ),
+        ],
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: gardirobuAc,
@@ -110,15 +155,21 @@ class _Parca extends StatelessWidget {
 
 Future<String?> _adAl(BuildContext context) async {
   String ad = '';
+  final form = GlobalKey<FormState>();
   return showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('Kombin adı'),
-      content: TextField(
-        autofocus: true,
-        maxLength: 80,
-        onChanged: (s) => ad = s,
-        decoration: const InputDecoration(hintText: 'Örneğin hafta sonu'),
+      content: Form(
+        key: form,
+        child: TextFormField(
+          validator: (v) =>
+              (v ?? '').trim().length < 3 ? 'En az 3 karakter gir.' : null,
+          autofocus: true,
+          maxLength: 80,
+          onChanged: (s) => ad = s,
+          decoration: const InputDecoration(hintText: 'Örneğin hafta sonu'),
+        ),
       ),
       actions: [
         TextButton(
@@ -127,7 +178,9 @@ Future<String?> _adAl(BuildContext context) async {
         ),
         FilledButton(
           onPressed: () {
-            if (ad.trim().length >= 3) Navigator.pop(context, ad.trim());
+            if (form.currentState!.validate()) {
+              Navigator.pop(context, ad.trim());
+            }
           },
           child: const Text('Kaydet'),
         ),
@@ -270,13 +323,44 @@ class _KombinlerState extends State<_Kombinler> {
 }
 
 class _Denemeler extends StatefulWidget {
-  const _Denemeler(this.servis);
+  const _Denemeler(this.servis, {this.ilkSecim});
+  final String? ilkSecim;
   final StudyoServisi servis;
   @override
   State<_Denemeler> createState() => _DenemelerState();
 }
 
 class _DenemelerState extends State<_Denemeler> {
+  bool profiliKullan = false, aktif = true, tekrarYukle = false;
+  late final AppLifecycleListener yasam;
+  Future<void> profilAc() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      onay = false;
+    });
+    final sonuc = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => DenemeProfiliSayfasi(widget.servis)),
+    );
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      if (sonuc != null) {
+        profiliKullan = sonuc;
+        foto = null;
+      }
+    });
+    if (sonuc != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(sonuc ? 'Profil kaydedildi.' : 'Profil silindi.'),
+        ),
+      );
+      await yukle();
+    }
+  }
+
   Katalog? katalog;
   List<Deneme> liste = [];
   String? secim, hata;
@@ -286,26 +370,45 @@ class _DenemelerState extends State<_Denemeler> {
   @override
   void initState() {
     super.initState();
+    secim = widget.ilkSecim;
     yukle();
+    yasam = AppLifecycleListener(
+      onHide: () => aktif = false,
+      onResume: () {
+        aktif = true;
+        if (mounted && !busy) yukle();
+      },
+    );
     timer = Timer.periodic(const Duration(seconds: 4), (_) {
-      if (liste.any((e) => e.bekliyor)) yukle(katalogDa: false);
+      if (aktif && !busy && hata == null && liste.any((e) => e.bekliyor)) {
+        yukle(katalogDa: false);
+      }
     });
   }
 
   @override
   void dispose() {
+    yasam.dispose();
     timer?.cancel();
     super.dispose();
   }
 
   Future<void> yukle({bool katalogDa = true}) async {
-    if (fetching) return;
-    fetching = true;
+    if (!mounted) return;
+    if (fetching) {
+      tekrarYukle = tekrarYukle || katalogDa;
+      return;
+    }
+    setState(() => fetching = true);
     try {
       final k = katalogDa ? await widget.servis.katalog() : katalog;
       final d = await widget.servis.denemeler();
       if (mounted) {
         setState(() {
+          if (katalogDa) {
+            if (k?.profilli != true) profiliKullan = false;
+            onay = false;
+          }
           katalog = k;
           liste = d;
           hata = null;
@@ -314,6 +417,9 @@ class _DenemelerState extends State<_Denemeler> {
             ...k?.giysiler ?? <Secim>[],
             ...k?.kombinler ?? <Secim>[],
           ].any((s) => s.anahtar == secim && s.uygun)) {
+            if (secim != null) {
+              hata = tumNeden(k, secim!);
+            }
             secim = null;
           }
         });
@@ -326,12 +432,27 @@ class _DenemelerState extends State<_Denemeler> {
         });
       }
     } finally {
-      fetching = false;
+      if (mounted) setState(() => fetching = false);
+      if (mounted && tekrarYukle) {
+        tekrarYukle = false;
+        unawaited(yukle());
+      }
     }
+  }
+
+  String tumNeden(Katalog? k, String anahtar) {
+    final kayit = [
+      ...?k?.giysiler,
+      ...?k?.kombinler,
+    ].where((s) => s.anahtar == anahtar).firstOrNull;
+    return kayit?.uygunsuzluk ??
+        'Seçim artık kullanılamıyor. Başka bir parça seç.';
   }
 
   Future<void> fotograf() async {
     try {
+      if (busy) return;
+      setState(() => busy = true);
       final f = await galeridenFotografSec();
       if (!mounted || f == null) return;
       setState(() {
@@ -341,15 +462,28 @@ class _DenemelerState extends State<_Denemeler> {
       });
     } catch (e) {
       if (mounted) setState(() => hata = _hata(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
   Future<void> baslat(Secim s) async {
     final f = foto;
-    if (f == null || !onay || busy) return;
+    if ((!profiliKullan && f == null) ||
+        !onay ||
+        busy ||
+        fetching ||
+        katalog?.bagli != true) {
+      return;
+    }
     setState(() => busy = true);
     try {
-      final sonuc = await widget.servis.baslat(s, f, onay: true);
+      final sonuc = await widget.servis.baslat(
+        s,
+        f,
+        onay: true,
+        profil: profiliKullan,
+      );
       if (mounted) {
         setState(() {
           liste = [sonuc, ...liste];
@@ -360,7 +494,14 @@ class _DenemelerState extends State<_Denemeler> {
       }
       await yukle(katalogDa: false);
     } catch (e) {
-      if (mounted) setState(() => hata = _hata(e));
+      if (mounted) {
+        setState(() {
+          onay = false;
+          hata = e is ApiException && e.baglantiHatasiMi
+              ? 'İstek sonucu doğrulanamadı. Tekrar göndermeden önce geçmişi yenile.'
+              : _hata(e);
+        });
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -386,29 +527,39 @@ class _DenemelerState extends State<_Denemeler> {
         ],
       ),
     );
-    if (evet != true || !mounted) return;
+    if (evet != true || !mounted || busy) return;
+    setState(() => busy = true);
     try {
       await widget.servis.sil(d);
       if (mounted) setState(() => liste.removeWhere((x) => x.id == d.id));
       await yukle(katalogDa: false);
     } catch (e) {
       if (mounted) setState(() => hata = _hata(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
   void goster(Deneme d) {
+    final istek = widget.servis.gorsel(d);
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => Scaffold(
           appBar: AppBar(title: Text(d.ad)),
           body: FutureBuilder<Uint8List>(
-            future: widget.servis.gorsel(d),
+            future: istek,
             builder: (context, snap) => snap.hasError
                 ? Center(child: Text(_hata(snap.error!)))
                 : snap.hasData
                 ? Center(
-                    child: InteractiveViewer(child: Image.memory(snap.data!)),
+                    child: InteractiveViewer(
+                      child: Image.memory(
+                        snap.data!,
+                        errorBuilder: (_, _, _) =>
+                            const Text('Görsel açılamadı.'),
+                      ),
+                    ),
                   )
                 : const Center(child: CircularProgressIndicator()),
           ),
@@ -430,7 +581,10 @@ class _DenemelerState extends State<_Denemeler> {
       appBar: AppBar(
         title: const Text('Sanal deneme'),
         actions: [
-          IconButton(onPressed: () => yukle(), icon: const Icon(Icons.refresh)),
+          IconButton(
+            onPressed: busy || fetching ? null : () => yukle(),
+            icon: const Icon(Icons.refresh),
+          ),
         ],
       ),
       body: loading
@@ -438,28 +592,60 @@ class _DenemelerState extends State<_Denemeler> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                const Text(
-                  'Kendi giyinik fotoğrafını ve gardırobundaki parçayı seç.',
-                ),
-                if (katalog?.bagli != true)
+                const Text('Bir kıyafet veya 2–10 parçalı bir kombin seç.'),
+                if (fetching) const LinearProgressIndicator(),
+                if (katalog?.bagli == false)
                   const Card(
                     child: Padding(
                       padding: EdgeInsets.all(12),
                       child: Text(
-                        'Görsel servisi hazır değil. Kontrollü hata gösterilecek.',
+                        'Görsel servisi kapalı. Önceki sonuçlarını görüntüleyebilirsin.',
                       ),
                     ),
                   ),
                 const SizedBox(height: 12),
-                if (foto != null)
-                  Image.memory(foto!.baytlar, height: 200, fit: BoxFit.contain),
-                OutlinedButton.icon(
-                  onPressed: busy ? null : fotograf,
-                  icon: const Icon(Icons.photo_library_outlined),
-                  label: Text(
-                    foto == null ? 'Fotoğraf seç' : 'Fotoğrafı değiştir',
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.person_outline),
+                    title: const Text('Deneme profilim'),
+                    subtitle: Text(
+                      katalog?.profilli == true
+                          ? 'Ölçüleri ve fotoğrafları yönet'
+                          : 'Fotoğraf ve ölçülerle profil oluştur',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: busy ? null : profilAc,
                   ),
                 ),
+                if (katalog?.profilli == true)
+                  SwitchListTile(
+                    title: const Text('Kayıtlı profilimi kullan'),
+                    value: profiliKullan,
+                    onChanged: busy
+                        ? null
+                        : (v) => setState(() {
+                            profiliKullan = v;
+                            foto = null;
+                            onay = false;
+                          }),
+                  ),
+                if (!profiliKullan && foto != null)
+                  Image.memory(
+                    foto!.baytlar,
+                    height: 200,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Text(
+                      "Fotoğraf açılamadı. Başka bir fotoğraf seç.",
+                    ),
+                  ),
+                if (!profiliKullan)
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : fotograf,
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: Text(
+                      foto == null ? 'Fotoğraf seç' : 'Fotoğrafı değiştir',
+                    ),
+                  ),
                 DropdownButtonFormField<String>(
                   key: ValueKey(secim),
                   initialValue: secilen?.anahtar,
@@ -478,8 +664,33 @@ class _DenemelerState extends State<_Denemeler> {
                         ),
                       )
                       .toList(),
-                  onChanged: busy ? null : (v) => setState(() => secim = v),
+                  onChanged: busy
+                      ? null
+                      : (v) => setState(() {
+                          secim = v;
+                          onay = false;
+                        }),
                 ),
+                if (secilen != null)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${secilen.parcalar.length} parça',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          for (final p in secilen.parcalar)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: _Parca(p),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
                 if (secenekler.isEmpty)
                   const Text(
                     'Gardıroba fotoğraflı kıyafet ekleyerek başlayabilirsin.',
@@ -492,7 +703,7 @@ class _DenemelerState extends State<_Denemeler> {
                     children: uygunsuzlar
                         .map(
                           (s) => ListTile(
-                            title: Text(s.ad),
+                            title: Text('${s.ad} · ${s.parcalar.length} parça'),
                             subtitle: Text(
                               s.uygunsuzluk ??
                                   'Fotoğraf veya parça sayısı uygun değil.',
@@ -507,19 +718,25 @@ class _DenemelerState extends State<_Denemeler> {
                   onChanged: busy
                       ? null
                       : (v) => setState(() => onay = v ?? false),
-                  title: const Text(
-                    '18 yaşından büyüğüm. Giyinik fotoğrafımın ve kıyafet görsellerinin OpenAI’a gönderilmesini onaylıyorum.',
-                  ),
+                  title: profiliKullan
+                      ? const Text(
+                          '18 yaşından büyüğüm. Bu deneme için kayıtlı fotoğraflarımın, varsa portremin, ölçülerimin ve kıyafet görsellerimin OpenAI’a gönderilmesini onaylıyorum.',
+                        )
+                      : const Text(
+                          '18 yaşından büyüğüm. Giyinik fotoğrafımın ve kıyafet görsellerinin OpenAI’a gönderilmesini onaylıyorum.',
+                        ),
                 ),
                 const Text(
-                  'Ücretli API kullanabilir. Görsel tahmindir. Kaynak fotoğraf uygulama veritabanında saklanmaz.',
+                  'Ücret doğabilir. Sonuç tahminidir, beden uyumunu garanti etmez.',
                 ),
                 const SizedBox(height: 12),
                 FilledButton(
                   onPressed:
                       busy ||
+                          fetching ||
                           !onay ||
-                          foto == null ||
+                          katalog?.bagli != true ||
+                          (!profiliKullan && foto == null) ||
                           secilen == null ||
                           liste.any((d) => d.bekliyor)
                       ? null
@@ -541,10 +758,30 @@ class _DenemelerState extends State<_Denemeler> {
                   'Denemelerim',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
+                if (liste.isEmpty && hata == null)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Text('Henüz deneme yok.'),
+                  ),
+                if (hata != null)
+                  TextButton(
+                    onPressed: busy || fetching ? null : () => yukle(),
+                    child: const Text('Yenile'),
+                  ),
                 for (final d in liste)
                   Card(
                     child: ListTile(
                       title: Text(d.ad),
+                      leading: d.bekliyor
+                          ? const SizedBox.square(
+                              dimension: 24,
+                              child: CircularProgressIndicator(),
+                            )
+                          : Icon(
+                              d.durum == 'Succeeded'
+                                  ? Icons.image_outlined
+                                  : Icons.error_outline,
+                            ),
                       subtitle: Text(
                         d.hata ??
                             (d.bekliyor
@@ -555,7 +792,7 @@ class _DenemelerState extends State<_Denemeler> {
                       ),
                       onTap: d.durum == 'Succeeded' ? () => goster(d) : null,
                       trailing: IconButton(
-                        onPressed: () => sil(d),
+                        onPressed: busy || fetching ? null : () => sil(d),
                         icon: const Icon(Icons.delete_outline),
                       ),
                     ),
@@ -575,12 +812,131 @@ class _Sohbet extends StatefulWidget {
 
 class _SohbetState extends State<_Sohbet> {
   final input = TextEditingController();
+  final akis = ScrollController();
+  final kaydedilen = <Oneri, Secim>{};
+  void sonaGit() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && akis.hasClients) akis.jumpTo(akis.position.maxScrollExtent);
+  });
+  Konusma? sohbet;
+  bool kalici = false;
+  void sifirla() {
+    mesajlar.clear();
+    input.clear();
+    history.clear();
+    kaydedilen.clear();
+    sohbet = null;
+    izin = false;
+    hata = null;
+    kalici = false;
+  }
+
+  Future<void> arsivAc() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final liste = await widget.servis.arsiv();
+      if (!mounted) return;
+      setState(() => busy = false);
+      final sec = await showModalBottomSheet<Konusma>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const ListTile(title: Text('Sohbet arşivi')),
+              if (liste.isEmpty)
+                const ListTile(title: Text('Henüz kayıtlı sohbet yok.')),
+              for (final s in liste)
+                ListTile(
+                  title: Text(s.ad),
+                  subtitle: Text(
+                    MaterialLocalizations.of(ctx).formatShortDate(s.tarih),
+                  ),
+                  onTap: () => Navigator.pop(ctx, s),
+                ),
+            ],
+          ),
+        ),
+      );
+      if (sec == null || !mounted) return;
+      setState(() => busy = true);
+      final kayitlar = await widget.servis.sohbetAc(sec.id);
+      if (mounted) {
+        setState(() {
+          sifirla();
+          kalici = true;
+          sohbet = sec;
+          mesajlar.addAll(kayitlar);
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => hata = _hata(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+      sonaGit();
+    }
+  }
+
+  Future<void> islem(String istek) async {
+    if (busy) return;
+    if (istek == 'yeni') {
+      setState(sifirla);
+      return;
+    }
+    final s = sohbet;
+    if (s == null) return;
+    final sil = istek == 'sil';
+    String ad = s.ad;
+    final kabul = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(sil ? 'Sohbet silinsin mi?' : 'Sohbet adı'),
+        content: sil
+            ? Text(s.ad)
+            : TextFormField(
+                initialValue: s.ad,
+                maxLength: 80,
+                onChanged: (v) => ad = v,
+              ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (sil || ad.trim().isNotEmpty) Navigator.pop(ctx, true);
+            },
+            child: Text(sil ? 'Sil' : 'Kaydet'),
+          ),
+        ],
+      ),
+    );
+    if (kabul != true || !mounted) return;
+    setState(() => busy = true);
+    try {
+      if (sil) {
+        await widget.servis.sohbetSil(s.id);
+        if (mounted) setState(sifirla);
+      } else {
+        final yeni = await widget.servis.adlandir(s.id, ad);
+        if (mounted) setState(() => sohbet = yeni);
+      }
+    } catch (e) {
+      if (mounted) setState(() => hata = _hata(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   final history = <Json>[];
   final mesajlar = <({String soru, Oneri yanit})>[];
   bool izin = false, busy = false;
   String? hata;
   @override
   void dispose() {
+    akis.dispose();
     input.dispose();
     super.dispose();
   }
@@ -588,9 +944,26 @@ class _SohbetState extends State<_Sohbet> {
   Future<void> gonder() async {
     final soru = input.text.trim();
     if (soru.isEmpty || busy) return;
-    setState(() => busy = true);
+    FocusScope.of(context).unfocus();
+    setState(() {
+      busy = true;
+      hata = null;
+    });
+    sonaGit();
     try {
-      final yanit = await widget.servis.sor(soru, history, izin: izin);
+      final Oneri yanit;
+      if (kalici) {
+        final sonuc = await widget.servis.mesajYaz(
+          sohbet?.id,
+          soru,
+          izin: izin,
+        );
+        if (!mounted) return;
+        sohbet = sonuc.sohbet;
+        yanit = sonuc.yanit;
+      } else {
+        yanit = await widget.servis.sor(soru, history, izin: izin);
+      }
       if (!mounted) return;
       setState(() {
         mesajlar.add((soru: soru, yanit: yanit));
@@ -615,41 +988,109 @@ class _SohbetState extends State<_Sohbet> {
       if (mounted) setState(() => hata = _hata(e));
     } finally {
       if (mounted) setState(() => busy = false);
+      sonaGit();
     }
   }
 
   Future<void> kaydet(Oneri o) async {
+    if (busy || kaydedilen.containsKey(o)) return;
     final ad = await _adAl(context);
     if (ad == null || !mounted) return;
     try {
-      await widget.servis.kaydet(ad, o.parcalar.map((p) => p.id).toList());
+      setState(() => busy = true);
+      final kayit = await widget.servis.kaydet(
+        ad,
+        o.parcalar.map((p) => p.id).toList(),
+      );
       if (mounted) {
+        setState(() {
+          kaydedilen[o] = kayit;
+          hata = null;
+        });
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('Kombin kaydedildi.')));
       }
     } catch (e) {
       if (mounted) setState(() => hata = _hata(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Stil asistanı')),
+    appBar: AppBar(
+      title: Text(
+        sohbet?.ad ?? 'Stil asistanı',
+        overflow: TextOverflow.ellipsis,
+      ),
+      actions: [
+        IconButton(
+          tooltip: 'Sohbet arşivi',
+          onPressed: busy ? null : arsivAc,
+          icon: const Icon(Icons.history),
+        ),
+        PopupMenuButton<String>(
+          enabled: !busy,
+          onSelected: islem,
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 'yeni', child: Text('Yeni sohbet')),
+            if (sohbet != null) ...[
+              const PopupMenuItem(value: 'ad', child: Text('Yeniden adlandır')),
+              const PopupMenuItem(value: 'sil', child: Text('Sohbeti sil')),
+            ],
+          ],
+        ),
+      ],
+    ),
     body: SafeArea(
       child: Column(
         children: [
-          SwitchListTile(
-            value: izin,
-            onChanged: busy ? null : (v) => setState(() => izin = v),
-            title: const Text('OpenAI kullanımına izin ver'),
-            subtitle: const Text(
-              'Mesajların ve gardırop bilgilerin dış servise iletilebilir. Hava durumu için şehir bilgisi kullanılır.',
-            ),
-          ),
           Expanded(
             child: ListView(
+              controller: akis,
               padding: const EdgeInsets.all(12),
               children: [
+                if (mesajlar.isEmpty)
+                  SwitchListTile(
+                    value: kalici,
+                    title: const Text('Sohbeti arşive kaydet'),
+                    subtitle: const Text(
+                      'Web ve mobilde aynı hesapla devam et.',
+                    ),
+                    onChanged: busy ? null : (v) => setState(() => kalici = v),
+                  ),
+                SwitchListTile(
+                  value: izin,
+                  onChanged: busy ? null : (v) => setState(() => izin = v),
+                  title: const Text('OpenAI kullanımına izin ver'),
+                  subtitle: const Text(
+                    'Mesajların ve gardırop bilgilerin dış servise iletilebilir. Hava durumu için şehir bilgisi kullanılır.',
+                  ),
+                ),
+
+                if (mesajlar.isEmpty)
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final soru in [
+                        'Ankara’da bugünkü havaya göre ne giyeyim?',
+                        'Resmî toplantı için kombin öner.',
+                        'Soğuk bir gün için günlük kombin öner.',
+                      ])
+                        ActionChip(
+                          label: Text(soru, maxLines: 2),
+                          onPressed: busy
+                              ? null
+                              : () {
+                                  input.text = soru;
+                                  input.selection = TextSelection.collapsed(
+                                    offset: soru.length,
+                                  );
+                                },
+                        ),
+                    ],
+                  ),
                 const Text('Bugün ne giyeceğini birlikte seçelim.'),
                 for (final m in mesajlar) ...[
                   Align(
@@ -668,18 +1109,50 @@ class _SohbetState extends State<_Sohbet> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Text(switch (m.yanit.kaynak) {
+                            'ai' => 'Yapay zekâ',
+                            'web' => 'Web araştırması',
+                            _ => 'Stil önerisi',
+                          }, style: Theme.of(context).textTheme.labelMedium),
+                          const SizedBox(height: 6),
                           Text(m.yanit.metin),
                           for (final p in m.yanit.parcalar)
                             Padding(
                               padding: const EdgeInsets.only(top: 8),
                               child: _Parca(p),
                             ),
-                          if (m.yanit.bilgi.isNotEmpty) Text(m.yanit.bilgi),
-                          if (m.yanit.niyet == 'outfit' &&
+                          if (m.yanit.bilgi.isNotEmpty)
+                            SelectableText(m.yanit.bilgi),
+                          if (const [
+                                'outfit',
+                                'save',
+                              ].contains(m.yanit.niyet) &&
                               m.yanit.parcalar.length >= 2)
                             TextButton(
-                              onPressed: () => kaydet(m.yanit),
-                              child: const Text('Kombinlerime kaydet'),
+                              onPressed: busy || kaydedilen.containsKey(m.yanit)
+                                  ? null
+                                  : () => kaydet(m.yanit),
+                              child: Text(
+                                kaydedilen.containsKey(m.yanit)
+                                    ? 'Kaydedildi'
+                                    : 'Kombinlerime kaydet',
+                              ),
+                            ),
+                          if (kaydedilen[m.yanit] case final secim?)
+                            FilledButton.tonalIcon(
+                              icon: const Icon(Icons.checkroom),
+                              label: const Text('Sanal denemede aç'),
+                              onPressed: busy
+                                  ? null
+                                  : () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => _Denemeler(
+                                          widget.servis,
+                                          ilkSecim: secim.anahtar,
+                                        ),
+                                      ),
+                                    ),
                             ),
                         ],
                       ),
@@ -697,6 +1170,7 @@ class _SohbetState extends State<_Sohbet> {
               children: [
                 Expanded(
                   child: TextField(
+                    enabled: !busy,
                     controller: input,
                     maxLength: 1000,
                     decoration: const InputDecoration(

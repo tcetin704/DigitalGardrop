@@ -141,7 +141,7 @@ void main() {
       1,
       servis((r) async {
         adet++;
-        expect(jsonDecode(r.body)['clothingItemIds'], [1, 2]);
+        expect(jsonDecode(r.body)['itemIds'], [1, 2]);
         return yanitBekle.future;
       }),
     );
@@ -184,7 +184,7 @@ void main() {
   ) async {
     final repo = SosyalRepository(
       servis((r) async {
-        expect(jsonDecode(r.body), {'outfitId': 9, 'caption': 'Kış'});
+        expect(jsonDecode(r.body), {'outfitId': 9, 'text': 'Kış'});
         return yanit({}, 404);
       }),
       hesap,
@@ -225,7 +225,7 @@ void main() {
       final repo = SosyalRepository(
         servis((r) async {
           if (r.url.path.endsWith('like')) {
-            favori = r.method == 'POST';
+            favori = r.method == 'PUT';
           } else if (r.method == 'POST') {
             expect(jsonDecode(r.body)['text'], yorum.text);
             yazildi = true;

@@ -1,3 +1,7 @@
+## 8. hafta · iOS
+
+[Stüdyo, yerel API ve test kılavuzu](docs/hafta8_ios.md)
+
 # Dijital Gardırop – Flutter Mobil Uygulaması
 
 BLM4587 iOS ile Mobil Uygulama Geliştirme I dersi kapsamında geliştirilen

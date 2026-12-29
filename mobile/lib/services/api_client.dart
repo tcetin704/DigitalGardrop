@@ -1,6 +1,8 @@
 import 'dart:async';
+
+import 'package:flutter/services.dart';
+
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -88,19 +90,64 @@ class ApiClient {
     return _jsonCoz(yanit, adres);
   }
 
+  static const _ios = MethodChannel('digitalgardrop/ios');
+  Future<void> iosEkrani(String yol) async {
+    const yollar = {
+      '/ClothingItems/Create',
+      '/ClothingItems/CreateBatch',
+      '/SocialModeration',
+      '/Social/Mine',
+      '/TryOn/Podium',
+      '/StyleAssistant',
+    };
+    if (!yollar.contains(yol)) throw const ApiException(ApiHataTuru.yasak);
+    if (!oturumVar) throw const ApiException(ApiHataTuru.yetkisiz);
+    final no = _oturumNo;
+    final viewer = yol == '/TryOn/Podium'
+        ? await rootBundle.loadString('assets/podyum/model-viewer.min.js')
+        : null;
+    if (no != _oturumNo) {
+      throw const ApiException(ApiHataTuru.oturumSuresiDoldu);
+    }
+    final sonuc = await _ios.invokeMethod<String>('sayfa', {
+      'viewer': ?viewer,
+      'adres': _adresOlustur(yol).toString(),
+      'oturum': _cerezler[oturumCerezAdi],
+    });
+    if (sonuc == 'login') {
+      oturumuKapat();
+      oturumSuresiDoldu?.call();
+      throw const ApiException(ApiHataTuru.oturumSuresiDoldu);
+    }
+  }
+
   // Yalnızca yetkili API üzerinden özel sonuç görseli.
   Future<Uint8List> denemeGorseli(String kimlik) async {
     if (!RegExp(r'^[a-fA-F0-9-]{36}$').hasMatch(kimlik)) {
       throw const ApiException(ApiHataTuru.gecersizVeri);
     }
-    final adres = _adresOlustur('/api/tryon/$kimlik/image');
+    return _resim('/api/tryon/$kimlik/image');
+  }
+
+  Future<Uint8List> profilOnYuz() => _resim('/api/tryon/profile/front');
+  Future<Uint8List> sosyalResim(int id, int parca) =>
+      _resim('/Social/Photo/$id?pieceId=$parca', sosyal: true);
+  Future<Uint8List> _resim(String yol, {bool sosyal = false}) async {
+    final adres = _adresOlustur(yol);
     final yanit = await _gonder(
       'GET',
       adres,
-      basliklar: {'Accept': 'image/jpeg'},
+      basliklar: {'Accept': sosyal ? 'image/*' : 'image/jpeg'},
     );
     _durumKodunuKontrolEt(yanit, adres);
-    if (yanit.headers['content-type']?.split(';').first != 'image/jpeg' ||
+    final tip = yanit.headers['content-type']?.split(';').first;
+    if (sosyal &&
+        const ['image/jpeg', 'image/png', 'image/webp'].contains(tip) &&
+        yanit.bodyBytes.length <= 5242880 &&
+        yanit.bodyBytes.isNotEmpty) {
+      return yanit.bodyBytes;
+    }
+    if (tip != 'image/jpeg' ||
         yanit.bodyBytes.length > 5242880 ||
         yanit.bodyBytes.length < 3 ||
         yanit.bodyBytes[0] != 255 ||
@@ -133,7 +180,25 @@ class ApiClient {
   }) => _yazmaIstegi(
     'POST',
     yol,
-    dosya: (alanAdi: alanAdi, baytlar: baytlar, ad: dosyaAdi, alanlar: alanlar),
+    dosya: (
+      dosyalar: {alanAdi: (baytlar: baytlar, ad: dosyaAdi)},
+      alanlar: alanlar,
+    ),
+  );
+
+  Future<Object?> formGonder(
+    String yol,
+    Map<String, String> alanlar, {
+    Map<String, List<int>> dosyalar = const {},
+  }) => _yazmaIstegi(
+    'POST',
+    yol,
+    dosya: (
+      alanlar: alanlar,
+      dosyalar: {
+        for (final e in dosyalar.entries) e.key: (ad: e.key, baytlar: e.value),
+      },
+    ),
   );
 
   /// 6. HAFTA: Oturum gerektirmeyen JSON POST (giriş ve kayıt).
@@ -199,7 +264,7 @@ class ApiClient {
 
     if (yanit.statusCode == 400 &&
         _dogrulamaHatalari(yanit).isEmpty &&
-        yol != '/api/tryon' &&
+        !yol.startsWith('/api/tryon') &&
         const <String?>{
           null,
           "Bad Request",
@@ -233,11 +298,13 @@ class ApiClient {
       final istek = http.MultipartRequest(metot, adres)
         ..headers.addAll({..._apiBasliklari, antiforgeryBaslikAdi: anahtar})
         ..fields.addAll(dosya.alanlar)
-        ..files.add(
-          http.MultipartFile.fromBytes(
-            dosya.alanAdi,
-            dosya.baytlar,
-            filename: dosya.ad,
+        ..files.addAll(
+          dosya.dosyalar.entries.map(
+            (e) => http.MultipartFile.fromBytes(
+              e.key,
+              e.value.baytlar,
+              filename: e.value.ad,
+            ),
           ),
         );
       // Fotograf yuklemesi daha uzun surebilir.
@@ -320,7 +387,9 @@ class ApiClient {
     return _istekGonder(
       istek,
       adres,
-      zamanAsimi: adres.path == '/api/styleassistant/chat'
+      zamanAsimi:
+          adres.path.startsWith('/api/styleassistant/') ||
+              adres.path.endsWith('/3d')
           ? const Duration(seconds: 70)
           : null,
     );
@@ -530,8 +599,6 @@ class ApiClient {
 
 /// Yüklenecek dosya bilgisi.
 typedef _Dosya = ({
-  String alanAdi,
-  List<int> baytlar,
-  String ad,
+  Map<String, ({List<int> baytlar, String ad})> dosyalar,
   Map<String, String> alanlar,
 });

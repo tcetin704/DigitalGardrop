@@ -28,13 +28,13 @@ class KombinRepository {
   Future<List<Outfit>> listele() async {
     final api = servis;
     if (api == null) return _taslaklar.values.toList();
-    final liste = await api.kombinListesi();
+    final liste = await api.kombinListesi(kullaniciId);
     return liste.where((k) => k.userId == kullaniciId).toList();
   }
 
   Future<Outfit> getir(int id) async {
     final api = servis;
-    final k = api == null ? _taslaklar[id] : await api.kombin(id);
+    final k = api == null ? _taslaklar[id] : await api.kombin(id, kullaniciId);
     if (k == null) throw const ApiException(ApiHataTuru.bulunamadi);
     yetkiDenetle(k.userId == kullaniciId && id == k.id);
     return k;
@@ -60,7 +60,7 @@ class KombinRepository {
       await api.kombinKaydet(mevcut?.id, {
         'name': ad.trim(),
         'description': aciklama.trim(),
-        'clothingItemIds': parcalar.map((k) => k.id).toList(),
+        'itemIds': parcalar.map((k) => k.id).toList(),
       });
       return;
     }

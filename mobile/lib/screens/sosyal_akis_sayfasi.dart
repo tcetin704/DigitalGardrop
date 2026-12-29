@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+
+import '../widgets/ios_gecisi.dart';
 
 import '../logic/form_dogrulama.dart';
 import '../models/post.dart';
@@ -34,6 +37,20 @@ class _SosyalAkisSayfasiState extends State<SosyalAkisSayfasi> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
+      actions: [
+        if (defaultTargetPlatform == TargetPlatform.iOS && !widget.moderasyon)
+          IconButton(
+            tooltip: 'Gönderilerim',
+            icon: const Icon(Icons.person_outline),
+            onPressed: () async {
+              await iosGecisi(
+                context,
+                () => widget.sosyal.servis.api.iosEkrani('/Social/Mine'),
+              );
+              if (mounted) setState(() => _surum++);
+            },
+          ),
+      ],
       title: Text(widget.moderasyon ? 'Akış moderasyonu' : 'Sosyal akış'),
     ),
     body: SafeArea(
@@ -63,7 +80,8 @@ class _SosyalAkisSayfasiState extends State<SosyalAkisSayfasi> {
 }
 
 class _Gonderi extends StatelessWidget {
-  const _Gonderi(this.p);
+  const _Gonderi(this.p, [this.sosyal]);
+  final SosyalRepository? sosyal;
   final Post p;
   @override
   Widget build(BuildContext context) => Column(
@@ -82,9 +100,38 @@ class _Gonderi extends StatelessWidget {
         ],
       ),
       const SizedBox(height: 8),
-      Text(p.outfit.name, style: Theme.of(context).textTheme.titleLarge),
+      Text(
+        p.outfit?.name ?? p.kombinAdi ?? '',
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
       const SizedBox(height: 12),
-      KombinOnizleme(p.outfit.kiyafetler),
+      if (p.outfit != null)
+        KombinOnizleme(p.outfit!.kiyafetler)
+      else if (sosyal != null)
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final k in p.parcalar)
+              SizedBox(
+                width: 90,
+                child: Column(
+                  children: [
+                    if (k.fotograf)
+                      _Fotograf(
+                        key: ValueKey((p.id, k.id)),
+                        sosyal: sosyal!,
+                        id: p.id,
+                        parca: k.id,
+                      )
+                    else
+                      const Icon(Icons.checkroom),
+                    Text(k.ad, textAlign: TextAlign.center),
+                  ],
+                ),
+              ),
+          ],
+        ),
       if (p.caption.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 12),
@@ -106,6 +153,42 @@ class _Gonderi extends StatelessWidget {
         ],
       ),
     ],
+  );
+}
+
+class _Fotograf extends StatefulWidget {
+  const _Fotograf({
+    super.key,
+    required this.sosyal,
+    required this.id,
+    required this.parca,
+  });
+  final SosyalRepository sosyal;
+  final int id, parca;
+  @override
+  State<_Fotograf> createState() => _FotografState();
+}
+
+class _FotografState extends State<_Fotograf> {
+  late final veri = widget.sosyal.servis.api.sosyalResim(
+    widget.id,
+    widget.parca,
+  );
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 94,
+    child: FutureBuilder<Uint8List>(
+      future: veri,
+      builder: (_, s) {
+        if (s.hasError) return const Icon(Icons.broken_image_outlined);
+        if (!s.hasData) return const Center(child: CircularProgressIndicator());
+        return Image.memory(
+          s.data!,
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
+        );
+      },
+    ),
   );
 }
 
@@ -140,7 +223,7 @@ class _GonderiDetaySayfasiState extends State<GonderiDetaySayfasi>
       context,
       MaterialPageRoute(
         builder: (_) =>
-            PaylasimSayfasi(sosyal: _sosyal, kombin: p.outfit, mevcut: p),
+            PaylasimSayfasi(sosyal: _sosyal, kombin: p.outfit!, mevcut: p),
       ),
     );
     if (sonuc == true && mounted) _yenile();
@@ -149,7 +232,7 @@ class _GonderiDetaySayfasiState extends State<GonderiDetaySayfasi>
   Widget _islemler(Post p) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      _Gonderi(p),
+      _Gonderi(p, _sosyal),
       Wrap(
         spacing: 8,
         children: [
@@ -162,13 +245,14 @@ class _GonderiDetaySayfasiState extends State<GonderiDetaySayfasi>
             ),
             label: Text(p.myLike == null ? 'Beğen' : 'Beğeniyi kaldır'),
           ),
-          if (_sosyal.sahibiMi(p))
+          if (p.outfit != null && _sosyal.sahibiMi(p))
             TextButton.icon(
               icon: const Icon(Icons.edit_outlined),
               onPressed: mesgul ? null : () => _duzenle(p),
               label: const Text('Düzenle'),
             ),
-          if (_sosyal.silebilir(p.userId))
+          if (_sosyal.sahibiMi(p) ||
+              (p.outfit != null && _sosyal.silebilir(p.userId)))
             TextButton.icon(
               icon: const Icon(Icons.delete_outline),
               onPressed: mesgul
@@ -187,10 +271,11 @@ class _GonderiDetaySayfasiState extends State<GonderiDetaySayfasi>
     ],
   );
 
-  Widget _yorumSatiri(Comment y) => ListTile(
+  Widget _yorumSatiri(Comment y, {required bool eski}) => ListTile(
     title: Text(y.displayName),
     subtitle: Text(y.text),
-    trailing: _sosyal.silebilir(y.userId)
+    trailing:
+        (y.userId == _sosyal.hesap.id || eski && _sosyal.silebilir(y.userId))
         ? IconButton(
             icon: const Icon(Icons.delete_outline),
             tooltip: 'Yorumu sil',
@@ -223,10 +308,10 @@ class _GonderiDetaySayfasiState extends State<GonderiDetaySayfasi>
             Expanded(
               child: SayfaliListe<Comment>(
                 baslik: _islemler(p),
-                yukle: (i) => _sosyal.yorumlar(p.id, i),
+                yukle: (i) => _sosyal.yorumlar(p.id, i, eski: p.outfit != null),
                 kimlik: (y) => y.id,
                 bos: 'Henüz yorum yok.',
-                satir: _yorumSatiri,
+                satir: (y) => _yorumSatiri(y, eski: p.outfit != null),
               ),
             ),
             Form(

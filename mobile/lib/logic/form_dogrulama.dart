@@ -154,6 +154,13 @@ String? aciklamaDogrula(String? deger) => (deger ?? '').trim().length > 500
     ? 'Açıklama en fazla 500 karakter olabilir.'
     : null;
 
+String? gonderiDogrula(String? v) {
+  final s = v?.trim() ?? '';
+  return s.isEmpty || s.length > 1000
+      ? 'Gönderi metni 1–1000 karakter olmalı.'
+      : null;
+}
+
 String? yorumDogrula(String? deger) {
   final metin = (deger ?? '').trim();
   if (metin.isEmpty) return 'Yorum boş olamaz.';
@@ -162,6 +169,7 @@ String? yorumDogrula(String? deger) {
 
 String? parcalariDogrula(Iterable<int> idler) {
   final farkli = idler.toSet();
+  if (farkli.length > 30) return 'En fazla 30 kıyafet seç.';
   return farkli.length < 2 ||
           farkli.length != idler.length ||
           farkli.any((id) => id <= 0)

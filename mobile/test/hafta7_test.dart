@@ -159,7 +159,7 @@ void main() {
       expect(jsonDecode(istekler.last.body), {
         'name': 'Okul',
         'description': 'Yaz',
-        'clothingItemIds': [1, 2],
+        'itemIds': [1, 2],
       });
     }
     await repo.sil(k);
@@ -193,13 +193,13 @@ void main() {
     expect(talepler.map((r) => '${r.method} ${r.url.path}'), [
       'POST /api/posts',
       'PUT /api/posts/7',
-      'POST /api/posts/7/like',
+      'PUT /api/posts/7/like',
       'DELETE /api/posts/7/like',
       'POST /api/posts/7/comments',
       'DELETE /api/posts/7/comments/6',
       'DELETE /api/posts/7',
     ]);
-    expect(jsonDecode(talepler[0].body), {'outfitId': 9, 'caption': 'Yaz'});
+    expect(jsonDecode(talepler[0].body), {'outfitId': 9, 'text': 'Yaz'});
     expect(jsonDecode(talepler[1].body), {'caption': 'Bahar'});
     expect(jsonDecode(talepler[4].body), {'text': 'Harika'});
   });
@@ -275,7 +275,8 @@ void main() {
     final repo = SosyalRepository(
       servis((r) async {
         if (r.method == 'DELETE') return yanit({}, 403);
-        if (r.url.path.endsWith('comments')) {
+        if (r.url.queryParameters.containsKey('page') &&
+            r.url.path.endsWith('/7')) {
           throw http.ClientException('Kesildi');
         }
         if (r.url.path.endsWith('/7')) return yanit({}, 404);

@@ -54,8 +54,8 @@ class _PaylasimSayfasiState extends State<PaylasimSayfasi> with KayitIslemi {
               TextFormField(
                 controller: _metin,
                 enabled: !mesgul,
-                validator: aciklamaDogrula,
-                maxLength: 500,
+                validator: p == null ? gonderiDogrula : aciklamaDogrula,
+                maxLength: p == null ? 1000 : 500,
                 maxLines: 4,
                 decoration: const InputDecoration(
                   labelText: 'Gönderi açıklaması',

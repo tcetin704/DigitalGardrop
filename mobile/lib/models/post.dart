@@ -43,6 +43,8 @@ class Post {
     required this.userId,
     required this.displayName,
     required this.outfit,
+    this.kombinAdi,
+    this.parcalar = const [],
     required this.caption,
     required this.likeCount,
     required this.commentCount,
@@ -50,7 +52,36 @@ class Post {
   });
   final int id, userId, likeCount, commentCount;
   final String displayName, caption;
-  final Outfit outfit;
+  final Outfit? outfit;
+  final String? kombinAdi;
+  final List<({int id, String ad, bool fotograf})> parcalar;
+  factory Post.web(JsonNesnesi j, int bakan, {Object? parcalar}) {
+    final id = kimlikOku(j, 'id');
+    final sayi = zorunluInt(j, 'likeCount'),
+        yorum = zorunluInt(j, 'commentCount');
+    if (sayi < 0 || yorum < 0 || j['liked'] is! bool) {
+      throw const FormatException();
+    }
+    return Post(
+      id: id,
+      userId: kimlikOku(j, 'userId'),
+      displayName: zorunluString(j, 'author'),
+      outfit: null,
+      kombinAdi: zorunluString(j, 'outfitName'),
+      caption: zorunluString(j, 'text'),
+      likeCount: sayi,
+      commentCount: yorum,
+      myLike: j['liked'] == true ? Like(postId: id, userId: bakan) : null,
+      parcalar: listeOku(
+        parcalar ?? [],
+        (p) => (
+          id: kimlikOku(p, 'id'),
+          ad: zorunluString(p, 'name'),
+          fotograf: p['hasPhoto'] == true,
+        ),
+      ),
+    );
+  }
   final Like? myLike;
   factory Post.fromJson(
     JsonNesnesi json, {
@@ -68,7 +99,7 @@ class Post {
           ? null
           : Like.fromJson(nesneOku(json['myLike'])),
     );
-    if (post.userId != post.outfit.userId ||
+    if (post.userId != post.outfit?.userId ||
         post.likeCount < 0 ||
         post.commentCount < 0 ||
         (post.myLike != null && post.myLike!.postId != post.id)) {
@@ -80,7 +111,14 @@ class Post {
     'id': id,
     'userId': userId,
     'displayName': displayName,
-    'outfit': outfit.toJson(),
+    if (outfit != null)
+      'outfit': outfit!.toJson()
+    else ...{
+      'outfitName': kombinAdi,
+      'author': displayName,
+      'text': caption,
+      'liked': myLike != null,
+    },
     'caption': caption,
     'likeCount': likeCount,
     'commentCount': commentCount,

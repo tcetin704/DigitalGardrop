@@ -58,7 +58,32 @@ class _DigitalGardropAppState extends State<DigitalGardropApp> {
       debugShowCheckedModeBanner: false,
       title: 'Dijital Gardırop',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF17697C))
+            .copyWith(
+              primary: const Color(0xFF17697C),
+              onPrimary: Colors.white,
+              onSurface: const Color(0xFF172B35),
+              surface: Colors.white,
+              outlineVariant: const Color(0xFFDCE5E9),
+            ),
+        scaffoldBackgroundColor: const Color(0xFFF4F7F8),
+        cardTheme: CardThemeData(
+          color: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: Color(0xFFDCE5E9)),
+          ),
+        ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.white,
+          foregroundColor: Color(0xFF172B35),
+          surfaceTintColor: Colors.transparent,
+        ),
+        navigationBarTheme: const NavigationBarThemeData(
+          backgroundColor: Colors.white,
+          indicatorColor: Color(0xFFD9EFF2),
+        ),
         useMaterial3: true,
       ),
       // 6. HAFTA: Acilis ekrani oturum durumuna gore secilir

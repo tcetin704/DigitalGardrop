@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+
+import '../widgets/ios_gecisi.dart';
 
 import '../logic/form_dogrulama.dart';
 import '../services/sosyal_repository.dart';
@@ -79,13 +82,20 @@ class YonetimSayfasi extends StatelessWidget {
                 title: const Text('Akış moderasyonu'),
                 subtitle: const Text('Gönderileri ve yorumları incele'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        SosyalAkisSayfasi(sosyal: sosyal!, moderasyon: true),
-                  ),
-                ),
+                onTap: defaultTargetPlatform == TargetPlatform.iOS
+                    ? () => iosGecisi(
+                        context,
+                        () => sosyal!.servis.api.iosEkrani('/SocialModeration'),
+                      )
+                    : () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => SosyalAkisSayfasi(
+                            sosyal: sosyal!,
+                            moderasyon: true,
+                          ),
+                        ),
+                      ),
               ),
             ),
           const SizedBox(height: 16),

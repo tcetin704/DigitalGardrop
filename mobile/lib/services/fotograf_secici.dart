@@ -23,6 +23,7 @@ Future<SecilenFotograf?> galeridenFotografSec() async {
     maxWidth: 1600,
     maxHeight: 1600,
     imageQuality: 85,
+    requestFullMetadata: false,
   );
   if (dosya == null) {
     return null;

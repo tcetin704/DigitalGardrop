@@ -389,4 +389,10 @@ Yalnız oturumdaki kullanıcıya ait konuşmalar bulunur. Eski `POST /api/stylea
 | Adlandır | PUT /api/styleassistant/conversations/{id} | title → 200 |
 | Sil | DELETE /api/styleassistant/conversations/{id} | 204 |
 
-Başka kullanıcıya ait kimlik 404; eşzamanlı değişiklik ya da arşiv sınırı 409; oturumsuz 401. Yeni/yeniden açılan konuşmada harici AI onayı web istemcisinde kapalıdır. Flutter arşiv ekranı bu güncellemede eklenmemiştir.
+Başka kullanıcıya ait kimlik 404; eşzamanlı değişiklik ya da arşiv sınırı 409; oturumsuz 401. Yeni/yeniden açılan konuşmada harici AI onayı web istemcisinde kapalıdır. Flutter arşivi ilk mesajdan önce seçilebilir. Konuşma açıldığında dış AI izni sıfırlanır.
+
+### iOS uyum güncellemesi
+
+- Profil önizlemesi GET /api/tryon/profile/front üzerinden yetkili JPEG olarak okunur. Profil kaydında updateFaceArea=true ile faceX, faceY, faceWidth ve faceHeight on binde bir koordinatlardır. Bu dört alan olmadan updateFaceArea=true seçimi temizler.
+- GET /api/posts?page=N yanıtı posts, page ve more içerir. GET /api/posts/{id}?page=N post, pieces, comments, commentPage ve moreComments döndürür. POST /api/posts için outfitId ve text gönderilir. Beğeni PUT ve DELETE /api/posts/{id}/like ile yönetilir. Görsel /Social/Photo/{id}?pieceId= adresinden oturumla alınır.
+- MVC ekranları /ClothingItems/Create, /ClothingItems/CreateBatch, /Social/Mine, /SocialModeration ve /TryOn/Podium yollarını kullanır. Podyum /api/tryon/{id}/3d üzerinden durum, başlatma ve silmeyi, /model alt yolundan GLB indirmeyi yönetir. Sunucu yetkisi ve açık onay korunur.

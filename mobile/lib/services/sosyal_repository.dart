@@ -15,7 +15,7 @@ class SosyalRepository {
 
   Future<Sayfa<Post>> akis(int sayfa, {bool moderasyon = false}) async {
     yetkiDenetle(!moderasyon || hesap.yoneticiMi);
-    final sonuc = await servis.akis(sayfa, moderasyon);
+    final sonuc = await servis.akis(sayfa, moderasyon, hesap.id);
     for (final p in sonuc.kayitlar) {
       _kontrol(p);
     }
@@ -29,7 +29,7 @@ class SosyalRepository {
   }
 
   Future<Post> getir(int id) async {
-    final p = await servis.gonderi(id);
+    final p = await servis.gonderi(id, hesap.id);
     if (p.id != id) throw const ApiException(ApiHataTuru.gecersizVeri);
     _kontrol(p);
     return p;
@@ -37,7 +37,7 @@ class SosyalRepository {
 
   Future<void> paylas(Outfit k, String metin) async {
     yetkiDenetle(k.userId == hesap.id);
-    kuraliDenetle(aciklamaDogrula(metin));
+    kuraliDenetle(gonderiDogrula(metin));
     await servis.paylas(k.id, metin.trim());
   }
 
@@ -55,8 +55,12 @@ class SosyalRepository {
   Future<void> begeniyiDegistir(Post p) =>
       servis.begeni(p.id, p.myLike == null);
 
-  Future<Sayfa<Comment>> yorumlar(int id, int sayfa) async {
-    final sonuc = await servis.yorumlar(id, sayfa);
+  Future<Sayfa<Comment>> yorumlar(
+    int id,
+    int sayfa, {
+    bool eski = false,
+  }) async {
+    final sonuc = await servis.yorumlar(id, sayfa, eski: eski);
     if (sonuc.kayitlar.any((y) => y.postId != id)) {
       throw const ApiException(ApiHataTuru.gecersizVeri);
     }
