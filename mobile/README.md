@@ -1,3 +1,24 @@
+## 9. hafta · Final kontrolü
+
+Windows'ta Flutter 3.47.6, Dart 3.13.5 ve Pixel 7 Android emülatörüyle doğrulandı. Paket sürümü 1.0.1+2. Aşağıdaki eski kurulum notları önceki haftaların ortamlarına aittir.
+
+1. ASP.NET projesinde SQL Server için `ConnectionStrings:DefaultConnection` değerini User Secrets üzerinden ayarlayın. `Database:Provider` değeri SqlServer olmalı. Yeni test veritabanında `dotnet ef migrations list` ve `dotnet ef database update` çalıştırın. Ardından `dotnet run --no-launch-profile --urls http://127.0.0.1:5038` ile API'yi başlatın.
+2. Bu klasörde aşağıdaki komutları kullanın. Emülatör kimliğini flutter devices çıktısıyla eşleştirin.
+
+```sh
+flutter --version
+flutter pub get
+flutter analyze
+flutter test
+flutter devices
+flutter run -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:5038
+```
+
+Android emülatöründe 10.0.2.2 geliştirme bilgisayarına gider. Bu çekim için port 51908 kullanıldı. Mac üzerinde iOS Simulator ve aynı Mac'te çalışan API için 127.0.0.1 kullanın. Fiziksel cihaz için erişilebilir bir HTTPS adresi gerekir. Uygulama içinde SQL bağlantısı, servis anahtarı veya sabit yönetici parolası bulunmamalıdır.
+
+3. Gerçek sunucuda hesapla giriş yapıp kategori listesini açın. Geçici ürün ekleyin, arayın, düzenleyin ve silin. Kullanıcıda Yönetim sekmesinin gizli, yöneticide görünür olduğunu doğrulayın.
+4. `test/hafta9_test.dart` dar, yatay ve tablet yerleşimlerini sınar. `tool/yerel_api_test.dart` yalnızca ayrılmış 51987 test sunucusunda veri oluşturur. Ana çalışma klasöründe `python Hafta09/kontrol.py` ile çalıştırılır. Test veritabanı kurulumu ve sınırlamalar Hafta09/RAPOR.md dosyasındadır.
+
 ## 8. hafta · iOS
 
 [Stüdyo, yerel API ve test kılavuzu](docs/hafta8_ios.md)

@@ -1,5 +1,8 @@
 import 'dart:io';
 
+import 'package:digital_gardrop_mobile/models/kiyafet_form_verisi.dart';
+import 'package:digital_gardrop_mobile/services/api_exception.dart';
+
 import 'package:flutter/foundation.dart';
 
 import 'package:http/http.dart' as http;
@@ -16,7 +19,7 @@ import 'package:digital_gardrop_mobile/services/kiyafet_repository.dart';
 
 void main() {
   test(
-    'İzole SQLite sunucusunda mobil oturum, kombin, sohbet ve profil',
+    'İzole API sunucusunda mobil oturum, kombin, sohbet ve profil',
     () async {
       final denetim = _Web();
       final api = ApiClient(
@@ -36,6 +39,26 @@ void main() {
       );
       await oturum.girisYap(eposta: mail, sifre: sifre);
       final hesap = await oturum.hesapBilgisiniGetir();
+      final dolap = ApiKiyafetRepository(api);
+      final kategoriler = await dolap.kategorileriGetir();
+      expect(kategoriler, isNotEmpty);
+      KiyafetFormVerisi form(String ad) => KiyafetFormVerisi(
+        name: ad,
+        categoryId: kategoriler.first.id,
+        color: 'Mavi',
+        season: 'Kış',
+        style: 'Günlük',
+      );
+      final yeni = await dolap.kiyafetEkle(form('Deneme'));
+      expect((await dolap.kiyafetGetir(yeni.id)).name, 'Deneme');
+      await dolap.kiyafetGuncelle(yeni.id, form('Lacivert'));
+      expect((await dolap.kiyafetGetir(yeni.id)).name, 'Lacivert');
+      await dolap.kiyafetSil(yeni.id);
+      await expectLater(
+        dolap.kiyafetGetir(yeni.id),
+        throwsA(isA<ApiException>().having((e) => e.durumKodu, 'HTTP', 404)),
+      );
+      debugPrint('Kategori ve tam kıyafet CRUD doğrulandı');
       final servis = StudyoServisi(api);
       for (final sayfa in [
         '/ClothingItems/Create',

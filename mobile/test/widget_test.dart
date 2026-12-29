@@ -463,6 +463,9 @@ void main() {
 
     // 2) Form doldurulur ve kaydedilir.
     await tester.enterText(find.byKey(const Key('formAd')), 'Yeşil Kazak');
+    await tester.pumpAndSettle();
+    expect(find.text('Kıyafet adı zorunludur.'), findsNothing);
+    expect(find.text('Kategori seçiniz.'), findsOneWidget);
     await _sec(tester, const Key('formKategori'), 'Üst Giyim');
     await tester.enterText(find.byKey(const Key('formRenk')), 'Yeşil');
     await _sec(tester, const Key('formMevsim'), 'Kış');

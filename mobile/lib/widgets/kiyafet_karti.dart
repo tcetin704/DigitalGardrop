@@ -59,6 +59,8 @@ class KiyafetGorseli extends StatelessWidget {
         adres,
         key: const Key('kartGorseli'),
         width: 48,
+        cacheWidth: (48 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+        excludeFromSemantics: true,
         height: 48,
         fit: BoxFit.cover,
         loadingBuilder: (context, child, durum) => durum == null

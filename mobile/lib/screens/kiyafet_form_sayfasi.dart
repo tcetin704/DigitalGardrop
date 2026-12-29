@@ -273,6 +273,7 @@ class _KiyafetFormSayfasiState extends State<KiyafetFormSayfasi> {
       padding: const EdgeInsets.all(20),
       child: Form(
         key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
